@@ -60,10 +60,8 @@ Esta versão corresponde integralmente à aplicação publicada e aos materiais 
 
 ## Como executar e testar
 
-*(Atualizar com os comandos exatos validados assim que o código de `backend/` e `frontend/` for concluído.)*
-
 ### Pré-requisitos
-- Node.js 20+ e `npm`
+- Node.js 22+ e `npm` (ou `bun`)
 
 ### 1. Back-end (API Node.js + TypeScript)
 ```bash
@@ -73,7 +71,15 @@ npm install
 npm run dev
 ```
 
-### 2. Front-end (React + TypeScript)
+A API sobe em `http://localhost:8080/api` (healthcheck em `/api/health`).
+
+### 2. Testes automatizados do Back-end (unitários + integração HTTP)
+```bash
+cd backend
+npm test
+```
+
+### 3. Front-end (React + TypeScript) *(em construção — Fase 3)*
 ```bash
 cd frontend
 cp .env.example .env
@@ -81,31 +87,26 @@ npm install
 npm run dev
 ```
 
-### 3. Testes automatizados
-```bash
-cd backend
-npm test
-```
-
 ## Percurso para avaliação
 
 Para conferir o percurso principal da entrega em poucos minutos na aplicação publicada:
 
-1. **Verifique a separação de dados e o aviso institucional:** na tela inicial, observe o banner informando que se trata de um projeto demonstrativo sem coleta de dados pessoais (e que não substitui o 190) e note a distinção visual entre os **indicadores públicos reais (SINESP/MJSP)** e os **sinais comunitários pré-carregados (`DADO SINTÉTICO (DEMO)`)**.
+1. **Verifique a separação de dados e o aviso institucional:** na tela inicial, observe o banner informando que se trata de um projeto demonstrativo sem coleta de dados pessoais (e que não substitui o 190) e note a distinção visual entre os **indicadores públicos reais (FBSP 2026 / IBGE / MJSP)** e os **sinais comunitários pré-carregados (`DADO SINTÉTICO (DEMO)`)**.
 2. **Teste o fluxo completo de escuta + De/Para:** crie um novo sinal territorial selecionando município, zona/bairro, categoria situacional (ex.: *Iluminação pública deficiente*), turno, descrição impessoal e uma imagem ilustrativa opcional. Observe o back-end classificar automaticamente o órgão responsável (**Município — Prefeitura/Iluminação**), remover metadados EXIF e gerar o **hash SHA-256** da evidência.
 3. **Teste o caso de borda de privacidade (*PII Guardrail*):** tente enviar uma descrição contendo um CPF ou telefone fictício (ex.: `123.456.789-00`). Verifique que o back-end bloqueia a requisição com erro explícito (`HTTP 422`) e impede o armazenamento.
-4. **Teste a corroboração e a régua "Quem e Quando Cobrar":** abra um ponto com prazo vencido no mural, clique em **"Também passo por isso"** para elevar o nível de confiabilidade, inspecione a linha do tempo auditável com o degrau de escalonamento (Ouvidoria / CONSEG / Ministério Público / LAI) e clique em **"Gerar Dossiê de Cobrança"**.
+4. **Teste a corroboração e a régua "Quem e Quando Cobrar":** abra um ponto com prazo vencido no mural, clique em **"Também passo por isso"** para elevar o nível de confiabilidade, inspecione a linha do tempo auditável com o degrau de escalonamento (Ouvidoria / CONSEG / Câmara / Ministério Público / LAI) e clique em **"Gerar Dossiê de Cobrança"**.
 5. **Teste de consulta vazia e filtros:** aplique um filtro sem correspondência para conferir o estado vazio explicativo (diferenciando ausência de registros de falha na API).
 
 ## Configuração e variáveis de ambiente
 
 Nenhuma credencial real é incluída no repositório. Utilize os arquivos `.env.example` presentes nas pastas `backend/` e `frontend/`:
 
-- **Back-end (`backend/.env.example`):**
+- **Back-end ([`backend/.env.example`](backend/.env.example)):**
   - `PORT` — porta HTTP do servidor (padrão `8080`, exigido pelo Cloud Run).
-  - `CORS_ORIGIN` — URL pública do front-end hospedado na HostGator.
-  - `DATA_STORE_MODE` — modo de persistência (`firestore` em produção ou `memory`/local para execução offline de testes).
+  - `CORS_ORIGIN` — URLs permitidas no CORS (separadas por vírgula; em produção, o domínio da HostGator).
+  - `DATA_STORE_MODE` — modo de persistência (`memory` para testes/execução local offline ou `firestore` em produção no Cloud Run).
   - `GOOGLE_CLOUD_PROJECT` — ID do projeto Google Cloud (quando `DATA_STORE_MODE=firestore`, usando Application Default Credentials do ambiente sem chaves no código).
+  - `FIRESTORE_DATABASE_ID` — nome do banco Firestore Enterprise (padrão `a-voz-do-povo-db`).
 - **Front-end (`frontend/.env.example`):**
   - `VITE_API_BASE_URL` — URL base da API Back-end publicada no Google Cloud Run.
 

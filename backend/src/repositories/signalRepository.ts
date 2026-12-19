@@ -1,0 +1,239 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { Firestore, getFirestore } from 'firebase-admin/firestore';
+import {
+  CorroborationRecord,
+  MunicipalityCatalogItem,
+  OfficialIndicator,
+  TerritorialSignal
+} from '../types/domain';
+import { MUNICIPALITIES_CATALOG } from '../data/municipalities';
+import { OFFICIAL_INDICATORS } from '../data/officialIndicators';
+import { buildSyntheticSeedData } from '../data/syntheticSeed';
+
+export interface SignalRepository {
+  readonly mode: 'memory' | 'firestore';
+  init(): Promise<void>;
+  listMunicipalities(): Promise<MunicipalityCatalogItem[]>;
+  getMunicipality(ibgeCode: string): Promise<MunicipalityCatalogItem | undefined>;
+  listOfficialIndicators(): Promise<OfficialIndicator[]>;
+  listSignals(): Promise<TerritorialSignal[]>;
+  getSignalById(id: string): Promise<TerritorialSignal | undefined>;
+  createSignal(signal: TerritorialSignal): Promise<TerritorialSignal>;
+  updateSignal(signal: TerritorialSignal): Promise<TerritorialSignal>;
+  listCorroborations(signalId: string): Promise<CorroborationRecord[]>;
+  addCorroboration(record: CorroborationRecord): Promise<CorroborationRecord>;
+}
+
+export class MemorySignalRepository implements SignalRepository {
+  public readonly mode = 'memory' as const;
+  private signals = new Map<string, TerritorialSignal>();
+  private corroborations = new Map<string, CorroborationRecord[]>();
+  private initialized = false;
+
+  async init(): Promise<void> {
+    if (this.initialized) return;
+    const seed = buildSyntheticSeedData();
+    for (const signal of seed.signals) {
+      this.signals.set(signal.id, signal);
+    }
+    for (const cor of seed.corroborations) {
+      const list = this.corroborations.get(cor.signalId) ?? [];
+      list.push(cor);
+      this.corroborations.set(cor.signalId, list);
+    }
+    this.initialized = true;
+  }
+
+  async listMunicipalities(): Promise<MunicipalityCatalogItem[]> {
+    return MUNICIPALITIES_CATALOG;
+  }
+
+  async getMunicipality(ibgeCode: string): Promise<MunicipalityCatalogItem | undefined> {
+    return MUNICIPALITIES_CATALOG.find((m) => m.ibgeCode === ibgeCode);
+  }
+
+  async listOfficialIndicators(): Promise<OfficialIndicator[]> {
+    return OFFICIAL_INDICATORS;
+  }
+
+  async listSignals(): Promise<TerritorialSignal[]> {
+    await this.init();
+    return Array.from(this.signals.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  async getSignalById(id: string): Promise<TerritorialSignal | undefined> {
+    await this.init();
+    return this.signals.get(id);
+  }
+
+  async createSignal(signal: TerritorialSignal): Promise<TerritorialSignal> {
+    await this.init();
+    this.signals.set(signal.id, signal);
+    return signal;
+  }
+
+  async updateSignal(signal: TerritorialSignal): Promise<TerritorialSignal> {
+    await this.init();
+    this.signals.set(signal.id, signal);
+    return signal;
+  }
+
+  async listCorroborations(signalId: string): Promise<CorroborationRecord[]> {
+    await this.init();
+    return [...(this.corroborations.get(signalId) ?? [])].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  async addCorroboration(record: CorroborationRecord): Promise<CorroborationRecord> {
+    await this.init();
+    const list = this.corroborations.get(record.signalId) ?? [];
+    list.push(record);
+    this.corroborations.set(record.signalId, list);
+    return record;
+  }
+}
+
+function resolveFirestoreConfig(): { projectId?: string; databaseId: string } {
+  const envProjectId = process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
+  const envDbId = process.env.FIRESTORE_DATABASE_ID;
+
+  let fileConfig: { projectId?: string; firestoreDatabaseId?: string } = {};
+  const candidatePaths = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), '..', 'firebase-applet-config.json')
+  ];
+
+  for (const cfgPath of candidatePaths) {
+    if (fs.existsSync(cfgPath)) {
+      try {
+        fileConfig = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        break;
+      } catch {
+        // Ignore malformed config and rely on environment variables
+      }
+    }
+  }
+
+  return {
+    projectId: envProjectId || fileConfig.projectId,
+    databaseId: envDbId || fileConfig.firestoreDatabaseId || 'a-voz-do-povo-db'
+  };
+}
+
+export class FirestoreSignalRepository implements SignalRepository {
+  public readonly mode = 'firestore' as const;
+  private db: Firestore;
+  private initialized = false;
+
+  constructor() {
+    const cfg = resolveFirestoreConfig();
+    const app =
+      getApps().length > 0
+        ? getApps()[0]
+        : initializeApp(cfg.projectId ? { projectId: cfg.projectId } : undefined);
+    this.db = getFirestore(app, cfg.databaseId);
+  }
+
+  async init(): Promise<void> {
+    if (this.initialized) return;
+
+    // Ensure catalog collections and synthetic demo seed exist idempotently in Firestore
+    const existingSignals = await this.db.collection('signals').limit(1).get();
+    if (existingSignals.empty) {
+      const seed = buildSyntheticSeedData();
+      const batch = this.db.batch();
+
+      for (const m of MUNICIPALITIES_CATALOG) {
+        batch.set(this.db.collection('municipalities').doc(m.ibgeCode), m);
+      }
+      for (const ind of OFFICIAL_INDICATORS) {
+        batch.set(this.db.collection('official_indicators').doc(ind.id), ind);
+      }
+      for (const s of seed.signals) {
+        batch.set(this.db.collection('signals').doc(s.id), s);
+      }
+      for (const c of seed.corroborations) {
+        batch.set(this.db.collection('corroborations').doc(c.id), c);
+      }
+
+      await batch.commit();
+    }
+
+    this.initialized = true;
+  }
+
+  async listMunicipalities(): Promise<MunicipalityCatalogItem[]> {
+    await this.init();
+    const snap = await this.db.collection('municipalities').get();
+    if (snap.empty) return MUNICIPALITIES_CATALOG;
+    return snap.docs.map((doc) => doc.data() as MunicipalityCatalogItem);
+  }
+
+  async getMunicipality(ibgeCode: string): Promise<MunicipalityCatalogItem | undefined> {
+    await this.init();
+    const doc = await this.db.collection('municipalities').doc(ibgeCode).get();
+    if (!doc.exists) return MUNICIPALITIES_CATALOG.find((m) => m.ibgeCode === ibgeCode);
+    return doc.data() as MunicipalityCatalogItem;
+  }
+
+  async listOfficialIndicators(): Promise<OfficialIndicator[]> {
+    await this.init();
+    const snap = await this.db.collection('official_indicators').get();
+    if (snap.empty) return OFFICIAL_INDICATORS;
+    return snap.docs.map((doc) => doc.data() as OfficialIndicator);
+  }
+
+  async listSignals(): Promise<TerritorialSignal[]> {
+    await this.init();
+    const snap = await this.db.collection('signals').get();
+    return snap.docs
+      .map((doc) => doc.data() as TerritorialSignal)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async getSignalById(id: string): Promise<TerritorialSignal | undefined> {
+    await this.init();
+    const doc = await this.db.collection('signals').doc(id).get();
+    if (!doc.exists) return undefined;
+    return doc.data() as TerritorialSignal;
+  }
+
+  async createSignal(signal: TerritorialSignal): Promise<TerritorialSignal> {
+    await this.init();
+    await this.db.collection('signals').doc(signal.id).set(signal);
+    return signal;
+  }
+
+  async updateSignal(signal: TerritorialSignal): Promise<TerritorialSignal> {
+    await this.init();
+    await this.db.collection('signals').doc(signal.id).set(signal);
+    return signal;
+  }
+
+  async listCorroborations(signalId: string): Promise<CorroborationRecord[]> {
+    await this.init();
+    const snap = await this.db.collection('corroborations').where('signalId', '==', signalId).get();
+    return snap.docs
+      .map((doc) => doc.data() as CorroborationRecord)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async addCorroboration(record: CorroborationRecord): Promise<CorroborationRecord> {
+    await this.init();
+    await this.db.collection('corroborations').doc(record.id).set(record);
+    return record;
+  }
+}
+
+export function createRepositoryFromEnv(): SignalRepository {
+  const mode = (process.env.DATA_STORE_MODE || 'memory').toLowerCase();
+  if (mode === 'firestore') {
+    return new FirestoreSignalRepository();
+  }
+  return new MemorySignalRepository();
+}

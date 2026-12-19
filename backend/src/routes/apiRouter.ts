@@ -1,0 +1,282 @@
+import { Router, Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
+import { SignalService } from '../services/signalService';
+import {
+  GovernmentSphere,
+  ReliabilityLevel,
+  SignalCategory,
+  SignalStatus
+} from '../types/domain';
+
+const createSignalSchema = z.object({
+  ibgeCode: z.string().regex(/^\d{7}$/, 'Código IBGE deve conter exatamente 7 dígitos numéricos.'),
+  zone: z.string().min(3, 'Informe a zona ou bairro (mínimo 3 caracteres).').max(120),
+  locationReference: z
+    .string()
+    .min(5, 'Informe uma referência pública do local (ex.: estação, praça, ponto de ônibus).')
+    .max(180),
+  category: z.enum([
+    'ILUMINACAO_PUBLICA',
+    'ENTORNO_ESCOLAR',
+    'PONTO_ONIBUS_ESTACAO',
+    'TERRENO_IMOVEL_ABANDONADO',
+    'AUSENCIA_RONDA_PREVENTIVA',
+    'REINCIDENCIA_FURTO_ROUBO_VIA',
+    'CONFLITO_PERTURBACAO_ORDEM'
+  ]),
+  shift: z.enum(['MANHA', 'TARDE', 'NOITE', 'MADRUGADA', 'RECORRENTE']),
+  description: z
+    .string()
+    .min(15, 'Descreva brevemente a condição territorial observada (mínimo 15 caracteres).')
+    .max(800, 'Descrição deve ter no máximo 800 caracteres.'),
+  evidence: z
+    .object({
+      type: z.enum(['IMAGEM_AMBIENTE', 'LINK_PUBLICO']),
+      base64DataUrl: z.string().optional(),
+      publicUrl: z.string().optional(),
+      caption: z.string().min(5, 'Descreva brevemente o que a evidência mostra.').max(200),
+      impersonalConfirmation: z.boolean()
+    })
+    .optional()
+});
+
+const corroborateSchema = z.object({
+  shiftObserved: z.enum(['MANHA', 'TARDE', 'NOITE', 'MADRUGADA', 'RECORRENTE']),
+  contextNote: z.string().max(300, 'Observação deve ter no máximo 300 caracteres.').optional()
+});
+
+const updateStatusSchema = z.object({
+  newStatus: z.enum([
+    'SINALIZADO',
+    'CONSOLIDADO',
+    'COMPETENCIA_MAPEADA',
+    'PRAZO_VENCIDO',
+    'ESCALONAVEL',
+    'ACAO_REGISTRADA',
+    'RESOLVIDO'
+  ]),
+  publicNote: z
+    .string()
+    .min(8, 'Informe uma justificativa pública curta para a trilha de auditoria (mínimo 8 caracteres).')
+    .max(400)
+});
+
+function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<void>) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    fn(req, res, next).catch(next);
+  };
+}
+
+export function createApiRouter(service: SignalService): Router {
+  const router = Router();
+
+  router.get('/', (_req, res) => {
+    res.json({
+      name: 'A Voz do Povo — API de Escuta Territorial, De/Para Institucional e Cobrança Cívica',
+      version: '1.0.0',
+      hackathon: 'Hackathon de Natal — Papo de Dev RJ 2026 (Segurança Pública)',
+      disclaimer:
+        'Projeto cívico demonstrativo sem coleta de dados pessoais. Não substitui canais oficiais de emergência (190 / 180 / 181).',
+      endpoints: [
+        'GET /api/health',
+        'GET /api/catalog/municipalities',
+        'GET /api/catalog/categories',
+        'GET /api/indicators?ibgeCode=3550308',
+        'GET /api/signals?ibgeCode=&category=&sphere=&status=&reliabilityLevel=&search=',
+        'POST /api/signals',
+        'GET /api/signals/:id',
+        'POST /api/signals/:id/corroborate',
+        'PATCH /api/signals/:id/status',
+        'GET /api/signals/:id/dossier?format=json|markdown',
+        'GET /api/signals/:id/evidence/verify'
+      ]
+    });
+  });
+
+  router.get(
+    '/health',
+    asyncHandler(async (_req, res) => {
+      await service.init();
+      res.json({
+        status: 'ok',
+        service: 'a-voz-do-povo-api',
+        storageMode: service.getStorageMode(),
+        timestamp: new Date().toISOString(),
+        privacyMode: 'ZERO_PII_GUARDRAIL_ACTIVE',
+        disclaimer:
+          'Protótipo demonstrativo (Hackathon de Natal Papo de Dev RJ 2026). Em emergências, acione 190, 180 ou 181.'
+      });
+    })
+  );
+
+  router.get(
+    '/catalog/municipalities',
+    asyncHandler(async (_req, res) => {
+      const municipalities = await service.listMunicipalities();
+      res.json({
+        total: municipalities.length,
+        standard: 'Código IBGE de 7 dígitos (pronto para os 5.570 municípios brasileiros)',
+        items: municipalities
+      });
+    })
+  );
+
+  router.get('/catalog/categories', (_req, res) => {
+    const categories = service.listCategories();
+    res.json({
+      total: categories.length,
+      items: categories
+    });
+  });
+
+  router.get(
+    '/indicators',
+    asyncHandler(async (req, res) => {
+      const ibgeCode = typeof req.query.ibgeCode === 'string' ? req.query.ibgeCode.trim() : undefined;
+      const uf = typeof req.query.uf === 'string' ? req.query.uf.trim().toUpperCase() : undefined;
+      const items = await service.listIndicators(ibgeCode, uf);
+      res.json({
+        total: items.length,
+        dataClassification: 'DADOS_PUBLICOS_OFICIAIS_AGREGADOS_SEM_PII',
+        methodologicalNote:
+          'Cada indicador declara explicitamente seu escopo (MUNICIPAL, ESTADUAL ou NACIONAL), unidade e fonte oficial. Não atribua causalidade isolada a partir de um único número.',
+        items
+      });
+    })
+  );
+
+  router.get(
+    '/signals',
+    asyncHandler(async (req, res) => {
+      const result = await service.listSignals({
+        ibgeCode: typeof req.query.ibgeCode === 'string' && req.query.ibgeCode ? req.query.ibgeCode : undefined,
+        zone: typeof req.query.zone === 'string' && req.query.zone ? req.query.zone : undefined,
+        category:
+          typeof req.query.category === 'string' && req.query.category
+            ? (req.query.category as SignalCategory)
+            : undefined,
+        sphere:
+          typeof req.query.sphere === 'string' && req.query.sphere
+            ? (req.query.sphere as GovernmentSphere)
+            : undefined,
+        status:
+          typeof req.query.status === 'string' && req.query.status
+            ? (req.query.status as SignalStatus)
+            : undefined,
+        reliabilityLevel:
+          typeof req.query.reliabilityLevel === 'string' && req.query.reliabilityLevel
+            ? (req.query.reliabilityLevel as ReliabilityLevel)
+            : undefined,
+        search: typeof req.query.search === 'string' ? req.query.search : undefined
+      });
+      res.json(result);
+    })
+  );
+
+  router.post(
+    '/signals',
+    asyncHandler(async (req, res) => {
+      const parsed = createSignalSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Dados de entrada inválidos. Confira os campos obrigatórios.',
+            details: parsed.error.issues.map((issue) => ({
+              field: issue.path.join('.'),
+              message: issue.message
+            }))
+          }
+        });
+        return;
+      }
+
+      const created = await service.createSignal(parsed.data);
+      res.status(201).json(created);
+    })
+  );
+
+  router.get(
+    '/signals/:id',
+    asyncHandler(async (req, res) => {
+      const signal = await service.getSignalById(String(req.params.id));
+      res.json(signal);
+    })
+  );
+
+  router.post(
+    '/signals/:id/corroborate',
+    asyncHandler(async (req, res) => {
+      const parsed = corroborateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Dados inválidos para confirmação comunitária.',
+            details: parsed.error.issues.map((issue) => ({
+              field: issue.path.join('.'),
+              message: issue.message
+            }))
+          }
+        });
+        return;
+      }
+
+      const updated = await service.corroborateSignal(String(req.params.id), parsed.data);
+      res.json(updated);
+    })
+  );
+
+  router.patch(
+    '/signals/:id/status',
+    asyncHandler(async (req, res) => {
+      const parsed = updateStatusSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Dados inválidos para atualização de status.',
+            details: parsed.error.issues.map((issue) => ({
+              field: issue.path.join('.'),
+              message: issue.message
+            }))
+          }
+        });
+        return;
+      }
+
+      const updated = await service.updateSignalStatus(String(req.params.id), parsed.data);
+      res.json(updated);
+    })
+  );
+
+  router.get(
+    '/signals/:id/dossier',
+    asyncHandler(async (req, res) => {
+      const dossier = await service.generateDossier(String(req.params.id));
+      const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'json';
+
+      if (format === 'markdown' || format === 'md') {
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="dossie-${dossier.protocolCode}.md"`
+        );
+        res.send(dossier.markdown);
+        return;
+      }
+
+      res.json(dossier);
+    })
+  );
+
+  router.get(
+    '/signals/:id/evidence/verify',
+    asyncHandler(async (req, res) => {
+      const verification = await service.verifyEvidence(String(req.params.id));
+      res.json(verification);
+    })
+  );
+
+  return router;
+}
