@@ -137,6 +137,7 @@ export class FirestoreSignalRepository implements SignalRepository {
         ? getApps()[0]
         : initializeApp(cfg.projectId ? { projectId: cfg.projectId } : undefined);
     this.db = getFirestore(app, cfg.databaseId);
+    this.db.settings({ ignoreUndefinedProperties: true });
   }
 
   async init(): Promise<void> {

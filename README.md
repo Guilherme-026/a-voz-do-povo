@@ -21,8 +21,8 @@ O **A Voz do Povo** é uma aplicação web cívica com núcleo Back-End voltado 
 ## Acesso à entrega
 
 - **Aplicação web (Front-end na HostGator):** [A PREENCHER APÓS DEPLOY: https://seu-dominio-hostgator.com.br]
-- **API Back-end (Google Cloud Run):** [A PREENCHER APÓS DEPLOY: https://a-voz-do-povo-api-xxxx.run.app]
-- **Documentação interativa / Healthcheck da API:** [A PREENCHER APÓS DEPLOY: https://a-voz-do-povo-api-xxxx.run.app/api/health]
+- **API Back-end (Google Cloud Run):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api
+- **Healthcheck da API:** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/health
 
 **Código-fonte, quando aplicável:** https://github.com/Guilherme-026/a-voz-do-povo
 

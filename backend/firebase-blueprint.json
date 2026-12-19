@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "Municipality": {
+      "title": "Municipality",
+      "description": "Catalogo nacional de municipios indexados pelo codigo IBGE com canais oficiais de cobranca (somente escrita/leitura via backend Admin SDK).",
+      "type": "object",
+      "properties": {
+        "ibgeCode": { "type": "string", "pattern": "^[0-9]{7}$", "maxLength": 7 },
+        "name": { "type": "string", "maxLength": 120 },
+        "uf": { "type": "string", "maxLength": 2 },
+        "regionLabel": { "type": "string", "maxLength": 160 },
+        "isPilot": { "type": "boolean" },
+        "hasMunicipalGuard": { "type": "boolean" },
+        "zones": { "type": "array" },
+        "officialChannels": { "type": "object" }
+      },
+      "required": ["ibgeCode", "name", "uf", "isPilot", "hasMunicipalGuard", "zones", "officialChannels"]
+    },
+    "OfficialIndicator": {
+      "title": "OfficialIndicator",
+      "description": "Indicadores publicos oficiais agregados de seguranca publica (FBSP 2026, IBGE MUNIC, MJSP/SINESP, FGV) sem dados pessoais.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80 },
+        "ibgeCode": { "type": "string", "maxLength": 7 },
+        "uf": { "type": "string", "maxLength": 2 },
+        "territoryName": { "type": "string", "maxLength": 160 },
+        "scope": { "type": "string", "maxLength": 20 },
+        "indicatorCode": { "type": "string", "maxLength": 80 },
+        "indicatorName": { "type": "string", "maxLength": 240 },
+        "value": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 120 },
+        "referenceYear": { "type": "number" },
+        "sourceTitle": { "type": "string", "maxLength": 240 },
+        "sourceUrl": { "type": "string", "maxLength": 512 },
+        "consultedAt": { "type": "string", "maxLength": 32 },
+        "methodologicalNote": { "type": "string", "maxLength": 1000 },
+        "relatedCategories": { "type": "array" }
+      },
+      "required": ["id", "uf", "territoryName", "scope", "indicatorCode", "indicatorName", "value", "unit", "referenceYear", "sourceTitle", "sourceUrl", "consultedAt"]
+    },
+    "TerritorialSignal": {
+      "title": "TerritorialSignal",
+      "description": "Sinal territorial anonimo sem dados pessoais (PII Guardrail) com classificacao De/Para, evidencia higienizada (sem EXIF + SHA-256), SLA e trilha de auditoria.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "protocolCode": { "type": "string", "maxLength": 40 },
+        "ibgeCode": { "type": "string", "pattern": "^[0-9]{7}$", "maxLength": 7 },
+        "municipalityName": { "type": "string", "maxLength": 120 },
+        "uf": { "type": "string", "maxLength": 2 },
+        "zone": { "type": "string", "maxLength": 120 },
+        "locationReference": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 64 },
+        "shift": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "maxLength": 40 },
+        "corroborationCount": { "type": "number" },
+        "isSyntheticDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "dePara": { "type": "object" },
+        "auditLog": { "type": "array" }
+      },
+      "required": ["id", "protocolCode", "ibgeCode", "municipalityName", "uf", "zone", "locationReference", "category", "shift", "description", "status", "corroborationCount", "isSyntheticDemo", "createdAt", "updatedAt", "dePara", "auditLog"]
+    },
+    "CorroborationRecord": {
+      "title": "CorroborationRecord",
+      "description": "Confirmacao comunitaria anonima ('Tambem passo por isso') vinculada a um sinal territorial.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "signalId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "shiftObserved": { "type": "string", "maxLength": 32 },
+        "contextNote": { "type": "string", "maxLength": 300 },
+        "isSyntheticDemo": { "type": "boolean" }
+      },
+      "required": ["id", "signalId", "createdAt", "shiftObserved", "isSyntheticDemo"]
+    }
+  },
+  "firestore": {
+    "/municipalities/{ibgeCode}": {
+      "schema": "Municipality",
+      "description": "Catalogo de municipios IBGE e canais oficiais (server-owned via firebase-admin)."
+    },
+    "/official_indicators/{indicatorId}": {
+      "schema": "OfficialIndicator",
+      "description": "Indicadores publicos oficiais agregados (server-owned via firebase-admin)."
+    },
+    "/signals/{signalId}": {
+      "schema": "TerritorialSignal",
+      "description": "Sinais territoriais anonimos e trilha de auditoria (server-owned via firebase-admin)."
+    },
+    "/corroborations/{corroborationId}": {
+      "schema": "CorroborationRecord",
+      "description": "Confirmacoes comunitarias anonimas (server-owned via firebase-admin)."
+    }
+  }
+}

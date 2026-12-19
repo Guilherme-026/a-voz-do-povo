@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// Assumed Data Model (A Voz do Povo — Server-Owned Architecture):
+// - Collection /municipalities/{ibgeCode}: IBGE 7-digit municipality catalog & official accountability channels (no PII).
+// - Collection /official_indicators/{indicatorId}: Verified aggregated public security statistics (FBSP 2026 / IBGE / MJSP / FGV, no PII).
+// - Collection /signals/{signalId}: Anonymous territorial signals sanitized by backend PII Guardrail + EXIF stripper + SHA-256 + audit log.
+// - Collection /corroborations/{corroborationId}: Anonymous community corroborations ("Tambem passo por isso") validated by backend PII Guardrail.
+//
+// Access Matrix:
+// All four collections are strictly SERVER-OWNED. No browser/mobile client connects directly to Firestore.
+// Every read and write is mediated exclusively by the Node.js REST API running on Cloud Run via firebase-admin/firestore
+// (which enforces Zod validation, PII Guardrail HTTP 422, EXIF removal, SHA-256 integrity, and state-machine transitions).
+// Therefore, ALL direct client SDK reads and writes are explicitly denied (least privilege / fail-closed).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /municipalities/{ibgeCode} {
+      allow read, write: if false;
+    }
+
+    match /official_indicators/{indicatorId} {
+      allow read, write: if false;
+    }
+
+    match /signals/{signalId} {
+      allow read, write: if false;
+    }
+
+    match /corroborations/{corroborationId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
