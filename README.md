@@ -79,12 +79,19 @@ cd backend
 npm test
 ```
 
-### 3. Front-end (React + TypeScript) *(em construção — Fase 3)*
+### 3. Front-end (React + TypeScript + Vite)
 ```bash
 cd frontend
 cp .env.example .env
 npm install
 npm run dev
+```
+
+Para gerar o pacote estático pronto para subir na `public_html/` da **HostGator (Plano P)** (já incluindo `.htaccess` para roteamento SPA):
+```bash
+cd frontend
+npm run build
+# Envie todo o conteúdo de frontend/dist/ (incluindo .htaccess) para a public_html/ no cPanel
 ```
 
 ## Percurso para avaliação
