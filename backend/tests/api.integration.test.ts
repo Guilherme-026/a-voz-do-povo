@@ -47,8 +47,9 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
     // 2. Catálogo nacional IBGE + indicadores oficiais reais
     const munRes = await fetch(`${srv.baseUrl}/api/catalog/municipalities`);
     assert.equal(munRes.status, 200);
-    const munJson = (await munRes.json()) as { total: number; items: Array<{ ibgeCode: string }> };
-    assert.ok(munJson.total >= 5);
+    const munJson = (await munRes.json()) as { total: number; items: Array<{ ibgeCode: string; name: string }> };
+    assert.ok(munJson.total >= 14);
+    assert.ok(munJson.items.some((m) => m.ibgeCode === '3547809' && m.name === 'Santo André'));
 
     const indRes = await fetch(`${srv.baseUrl}/api/indicators?ibgeCode=3550308`);
     assert.equal(indRes.status, 200);
@@ -66,6 +67,18 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
     assert.equal(listJson.total, 6);
     assert.equal(listJson.summary.resolvedSignals, 1);
     assert.equal(listJson.summary.syntheticDemoCount, 6);
+
+    // 3b. Sprint 1: busca prévia de pontos semelhantes antes de criar duplicidade
+    const simRes = await fetch(
+      `${srv.baseUrl}/api/signals/similar?ibgeCode=3550308&category=ILUMINACAO_PUBLICA&zone=Itaquera`
+    );
+    assert.equal(simRes.status, 200);
+    const simJson = (await simRes.json()) as {
+      total: number;
+      items: Array<{ id: string; protocolCode: string; zone: string; corroborationCount: number }>;
+    };
+    assert.ok(simJson.total >= 1);
+    assert.ok(simJson.items[0].zone.toLowerCase().includes('itaquera'));
 
     // 4. Caso de borda: filtro sem resultados retorna estado vazio explícito (não erro)
     const emptyRes = await fetch(`${srv.baseUrl}/api/signals?search=TERMO_INEXISTENTE_XYZ`);
@@ -149,12 +162,21 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
     assert.equal(corJson.corroborationCount, 2);
     assert.equal(corJson.reliability.level, 'CRUZADO_DADO_OFICIAL');
 
-    // 9. Gerar Dossiê Técnico de Cobrança (JSON e Markdown)
+    // 9. Gerar Dossiê Técnico de Cobrança (JSON com texto pronto + WhatsApp + Markdown)
     const dossierJsonRes = await fetch(`${srv.baseUrl}/api/signals/${newId}/dossier`);
     assert.equal(dossierJsonRes.status, 200);
-    const dossierJson = (await dossierJsonRes.json()) as { protocolCode: string; markdown: string };
+    const dossierJson = (await dossierJsonRes.json()) as {
+      protocolCode: string;
+      markdown: string;
+      plainTextProtocol: string;
+      whatsappMessage: string;
+    };
     assert.equal(dossierJson.protocolCode, createdJson.signal.protocolCode);
     assert.ok(dossierJson.markdown.includes('Dossiê Técnico de Cobrança Cívica'));
+    assert.ok(dossierJson.markdown.includes('Vozes da Comunidade Registradas'));
+    assert.ok(dossierJson.plainTextProtocol.includes(createdJson.signal.protocolCode));
+    assert.ok(!dossierJson.plainTextProtocol.includes('## '));
+    assert.ok(dossierJson.whatsappMessage.includes(createdJson.signal.protocolCode));
 
     const dossierMdRes = await fetch(`${srv.baseUrl}/api/signals/${newId}/dossier?format=markdown`);
     assert.equal(dossierMdRes.status, 200);
@@ -180,7 +202,48 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
       })
     });
     assert.equal(invalidTransRes.status, 400);
+
+    // 11. Sprint 1: Município fora do catálogo (qualquer um dos 5.570 municípios brasileiros, sem Guarda Municipal)
+    const customMunRes = await fetch(`${srv.baseUrl}/api/signals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customMunicipality: {
+          name: 'Ouro Preto',
+          uf: 'MG',
+          hasMunicipalGuard: false
+        },
+        zone: 'Bauxita — Entorno da praça central',
+        locationReference: 'Passagem de pedestres próximo à escola estadual do bairro',
+        category: 'ENTORNO_ESCOLAR',
+        shift: 'NOITE',
+        description: 'Saída noturna de estudantes sem iluminação adequada e sem patrulhamento preventivo na via.'
+      })
+    });
+    assert.equal(customMunRes.status, 201);
+    const customMunJson = (await customMunRes.json()) as {
+      signal: {
+        id: string;
+        municipalityName: string;
+        uf: string;
+        dePara: { primaryOrgan: string; bureaucracyGapNote: string };
+        sla: { escalationLadder: Array<{ level: number; organ: string }> };
+      };
+    };
+    assert.equal(customMunJson.signal.municipalityName, 'Ouro Preto');
+    assert.equal(customMunJson.signal.uf, 'MG');
+    assert.ok(customMunJson.signal.dePara.primaryOrgan.includes('Ouro Preto'));
+    assert.ok(customMunJson.signal.dePara.primaryOrgan.includes('Polícia Militar (MG)'));
+    assert.ok(customMunJson.signal.dePara.bureaucracyGapNote.includes('não possui Guarda Municipal'));
+    assert.equal(customMunJson.signal.sla.escalationLadder.length, 4);
+
+    const customDossierRes = await fetch(`${srv.baseUrl}/api/signals/${customMunJson.signal.id}/dossier`);
+    assert.equal(customDossierRes.status, 200);
+    const customDossier = (await customDossierRes.json()) as { plainTextProtocol: string; whatsappMessage: string };
+    assert.ok(customDossier.plainTextProtocol.includes('Ouro Preto/MG'));
+    assert.ok(customDossier.whatsappMessage.includes('Ouro Preto/MG'));
   } finally {
     await srv.close();
   }
 });
+

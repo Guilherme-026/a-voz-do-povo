@@ -20,15 +20,15 @@ export function classifySignalDePara(
       secondaryOrgan = `Polícia Militar (${municipality.uf})`;
     }
     bureaucracyGapNote += ` Atenção: este município não possui Guarda Municipal estruturada, ampliando a dependência da cooperação com a Polícia Militar estadual (${municipality.uf}).`;
-  } else {
-    primaryOrgan = primaryOrgan
+  }
+
+  primaryOrgan = primaryOrgan
+    .replace('{MUNICIPIO}', municipality.name)
+    .replace('{UF}', municipality.uf);
+  if (secondaryOrgan) {
+    secondaryOrgan = secondaryOrgan
       .replace('{MUNICIPIO}', municipality.name)
       .replace('{UF}', municipality.uf);
-    if (secondaryOrgan) {
-      secondaryOrgan = secondaryOrgan
-        .replace('{MUNICIPIO}', municipality.name)
-        .replace('{UF}', municipality.uf);
-    }
   }
 
   return {

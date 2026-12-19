@@ -85,7 +85,7 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
           </p>
           <div className="hero-actions">
             <button id="hero-btn-register" type="button" className="btn btn-light" onClick={onGoRegister}>
-              + Registrar sinal anônimo
+              + Relatar problema no bairro
             </button>
             <button
               id="hero-btn-official"
@@ -124,46 +124,46 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
       <section className="filter-panel" aria-label="Filtros do mural territorial">
         <div className="filter-grid">
           <div className="field-group">
-            <label htmlFor="filter-municipality">Município (IBGE)</label>
+            <label htmlFor="filter-municipality">Cidade</label>
             <select
               id="filter-municipality"
               className="select"
               value={filters.ibgeCode}
               onChange={(e) => onChangeFilter({ ibgeCode: e.target.value })}
             >
-              <option value="">Todos os municípios ({municipalities.length})</option>
+              <option value="">Todas as cidades ({municipalities.length})</option>
               {municipalities.map((m) => (
                 <option key={m.ibgeCode} value={m.ibgeCode}>
-                  {m.name}/{m.uf} — {m.ibgeCode}
+                  {m.name}/{m.uf}
                 </option>
               ))}
             </select>
           </div>
 
           <div className="field-group">
-            <label htmlFor="filter-sphere">Esfera responsável (De/Para)</label>
+            <label htmlFor="filter-sphere">Quem é responsável?</label>
             <select
               id="filter-sphere"
               className="select"
               value={filters.sphere}
               onChange={(e) => onChangeFilter({ sphere: e.target.value as GovernmentSphere | '' })}
             >
-              <option value="">Todas as esferas</option>
-              <option value="MUNICIPIO">Município (Prefeitura / Guarda)</option>
-              <option value="ESTADO">Estado (PM / Polícia Civil)</option>
-              <option value="CONJUNTA">Conjunta (Município + Estado)</option>
+              <option value="">Todos os órgãos</option>
+              <option value="MUNICIPIO">Prefeitura / Guarda Municipal</option>
+              <option value="ESTADO">Governo do Estado (PM / PC)</option>
+              <option value="CONJUNTA">Prefeitura + Estado juntos</option>
             </select>
           </div>
 
           <div className="field-group">
-            <label htmlFor="filter-category">Categoria situacional</label>
+            <label htmlFor="filter-category">Tipo de problema</label>
             <select
               id="filter-category"
               className="select"
               value={filters.category}
               onChange={(e) => onChangeFilter({ category: e.target.value as SignalCategory | '' })}
             >
-              <option value="">Todas as categorias</option>
+              <option value="">Todos os problemas</option>
               {categories.map((cat) => (
                 <option key={cat.category} value={cat.category}>
                   {cat.categoryLabel}
@@ -217,13 +217,13 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
 
       {loading ? (
         <div className="state-card" role="status" aria-live="polite">
-          <h3>Carregando sinais territoriais...</h3>
-          <p>Consultando o mural público e os indicadores de contexto.</p>
+          <h3>Carregando pontos do mural...</h3>
+          <p>Consultando os relatos públicos e indicadores da região.</p>
         </div>
       ) : items.length === 0 ? (
         <div className="state-card" role="status">
           <h3>Nenhum ponto encontrado neste filtro</h3>
-          <p>{emptyStateMessage || 'Nenhum sinal territorial corresponde à seleção atual.'}</p>
+          <p>{emptyStateMessage || 'Nenhum ponto corresponde à seleção atual.'}</p>
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px' }}>
             {hasActiveFilters && (
               <button id="btn-clear-filters-empty" type="button" className="btn btn-secondary" onClick={onClearFilters}>
@@ -231,7 +231,7 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
               </button>
             )}
             <button id="btn-register-empty" type="button" className="btn btn-primary" onClick={onGoRegister}>
-              Registrar novo sinal anônimo
+              Relatar novo problema
             </button>
           </div>
         </div>
@@ -270,19 +270,19 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
 
                 <div className="badge-row">
                   <span className={`badge ${sphereClass}`}>
-                    Competência: {SPHERE_LABELS[signal.dePara.primarySphere]}
+                    Responsável: {SPHERE_LABELS[signal.dePara.primarySphere]}
                   </span>
                   <span className="badge badge-official">
                     {signal.reliability.levelLabel} ({signal.reliability.score}/100)
                   </span>
                   {signal.evidence && (
-                    <span className="badge badge-demo">Prova concreta (SHA-256)</span>
+                    <span className="badge badge-demo">Com foto / prova</span>
                   )}
                 </div>
 
                 <div className="signal-meta-bar">
                   <span>
-                    <strong>{signal.corroborationCount}</strong> confirmação(ões)
+                    <strong>{signal.corroborationCount}</strong> morador(es) confirmaram
                   </span>
                   <span>
                     {signal.status === 'RESOLVIDO'
@@ -300,7 +300,7 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
                     className="btn btn-primary btn-sm"
                     onClick={() => onSelectSignal(signal.id)}
                   >
-                    Abrir De/Para, Cobrança e Dossiê
+                    Ver quem cobrar e apoiar
                   </button>
                 </div>
               </article>

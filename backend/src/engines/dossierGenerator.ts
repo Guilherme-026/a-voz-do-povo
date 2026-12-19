@@ -56,6 +56,8 @@ export interface CivicAccountabilityDossier {
     action: string;
     summary: string;
   }>;
+  plainTextProtocol: string;
+  whatsappMessage: string;
   markdown: string;
 }
 
@@ -68,6 +70,53 @@ export function generateAccountabilityDossier(
   const disclaimer = signal.isSyntheticDemo
     ? 'DOCUMENTO DEMONSTRATIVO COM DADOS COMUNITÁRIOS SINTÉTICOS (Hackathon de Natal — Papo de Dev RJ 2026). Não representa ocorrência real nem substitui 190/180/181.'
     : 'Documento cívico gerado pelo A Voz do Povo (sem dados pessoais). Não substitui canais de emergência (190/180/181) nem boletim de ocorrência policial.';
+
+  const statusPrazoTexto =
+    signal.status === 'RESOLVIDO'
+      ? 'Resolvido'
+      : signal.sla.isOverdue
+        ? `Em atraso há ${signal.sla.overdueDays} dia(s) (aberto há ${signal.sla.daysOpen} dias; prazo de referência: ${signal.sla.slaDays} dias)`
+        : `Aberto há ${signal.sla.daysOpen} dia(s) (prazo de referência: ${signal.sla.slaDays} dias)`;
+
+  const plainTextLines: string[] = [
+    `SOLICITAÇÃO COLETIVA DE PROVIDÊNCIAS — PROTOCOLO ${signal.protocolCode}`,
+    `${signal.isSyntheticDemo ? '[AVISO: REGISTRO DEMONSTRATIVO COM DADOS SINTÉTICOS]\n' : ''}`,
+    `Município/UF: ${signal.municipalityName}/${signal.uf} (IBGE: ${signal.ibgeCode})`,
+    `Bairro/Região: ${signal.zone}`,
+    `Local de referência pública: ${signal.locationReference}`,
+    `Problema relatado: ${signal.dePara.categoryLabel} (Turno mais crítico: ${signal.shift})`,
+    `Descrição: ${signal.description}`,
+    '',
+    `QUEM DEVE AGIR: ${signal.dePara.primaryOrgan} (Esfera: ${signal.dePara.primarySphere})`,
+    ...(signal.dePara.secondaryOrgan ? [`Apoio complementar: ${signal.dePara.secondaryOrgan}`] : []),
+    `Motivo legal: ${signal.dePara.competencyExplanation}`,
+    `Situação do prazo: ${statusPrazoTexto}`,
+    `Confirmações de moradores no local: ${signal.corroborationCount} pessoa(s) confirmaram a situação.`,
+    ...(signal.evidence
+      ? [
+          `Prova concreta anexada: ${signal.evidence.caption} (Integridade SHA-256: ${signal.evidence.sha256.slice(0, 16)}...${signal.evidence.exifStripped ? ', metadados EXIF/GPS removidos' : ''}).`
+        ]
+      : []),
+    '',
+    `PRÓXIMO PASSO DE COBRANÇA: ${nextStep.organ}`,
+    `Orientação: ${nextStep.actionGuidance}`,
+    `Canal oficial: ${nextStep.url}`,
+    `Base legal: ${signal.dePara.legalBasis.join('; ')}`,
+    '',
+    `Obs.: Este documento foi gerado sem coleta de dados pessoais pelo projeto cívico A Voz do Povo e não substitui atendimento policial de emergência (190 / 180 / 181).`
+  ];
+
+  const whatsappMessage = [
+    `📢 *Cobrança comunitária em ${signal.zone} (${signal.municipalityName}/${signal.uf})*`,
+    `Protocolo: ${signal.protocolCode}`,
+    `Problema: ${signal.dePara.categoryLabel} — ${signal.locationReference}.`,
+    `👥 *${signal.corroborationCount} morador(es)* já confirmaram este ponto.`,
+    signal.sla.isOverdue
+      ? `⏱️ Já são *${signal.sla.daysOpen} dias* aberto (${signal.sla.overdueDays} dias de atraso sobre o prazo de ${signal.sla.slaDays}d).`
+      : `⏱️ Aberto há *${signal.sla.daysOpen} dia(s)* (prazo de referência: ${signal.sla.slaDays}d).`,
+    `🏛️ Quem deve resolver: ${signal.dePara.primaryOrgan}.`,
+    `👉 Você também passa por aí? Confirme anonimamente (sem cadastro e sem dados pessoais) para fortalecer a cobrança!`
+  ].join('\n');
 
   const lines: string[] = [
     `# Dossiê Técnico de Cobrança Cívica — ${signal.protocolCode}`,
@@ -116,11 +165,19 @@ export function generateAccountabilityDossier(
         )
       : ['- Nenhum indicador oficial diretamente vinculado a esta categoria no recorte atual.']),
     '',
-    '## 5. Trilha de Auditoria',
+    '## 5. Vozes da Comunidade Registradas',
+    ...(signal.corroborations.length > 0
+      ? signal.corroborations.map(
+          (c) =>
+            `- \`${c.createdAt}\` (Turno ${c.shiftObserved}): ${c.contextNote || 'Confirmação sem observação adicional.'}`
+        )
+      : ['- Nenhuma observação complementar registrada além do relato inicial.']),
+    '',
+    '## 6. Trilha de Auditoria',
     ...signal.auditLog.map((entry) => `- \`${entry.timestamp}\` **[${entry.action}]** ${entry.summary}`),
     '',
     `---`,
-    `Canais oficiais do município (${municipality.name}/${municipality.uf}): Ouvidoria (${municipality.officialChannels.ouvidoriaMunicipal.url}) | CONSEG (${municipality.officialChannels.conseg.url}) | LAI (${municipality.officialChannels.laiPortal.url})`
+    `Canais oficiais (${municipality.name}/${municipality.uf}): Ouvidoria (${municipality.officialChannels.ouvidoriaMunicipal.url}) | CONSEG (${municipality.officialChannels.conseg.url}) | LAI (${municipality.officialChannels.laiPortal.url})`
   ];
 
   return {
@@ -179,6 +236,8 @@ export function generateAccountabilityDossier(
       action: e.action,
       summary: e.summary
     })),
+    plainTextProtocol: plainTextLines.join('\n'),
+    whatsappMessage,
     markdown: lines.join('\n')
   };
 }

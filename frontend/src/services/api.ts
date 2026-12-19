@@ -12,6 +12,7 @@ import {
   SignalCategory,
   SignalStatus,
   SignalsListResponse,
+  SimilarSignalSummary,
   TimeShift
 } from '../types/api';
 
@@ -118,10 +119,32 @@ export const api = {
     return requestJson<SignalsListResponse>(`/signals${qs ? `?${qs}` : ''}`);
   },
 
+  findSimilarSignals: (params: {
+    ibgeCode?: string;
+    municipalityName?: string;
+    zone?: string;
+    category?: SignalCategory;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.ibgeCode) qs.set('ibgeCode', params.ibgeCode);
+    if (params.municipalityName?.trim()) qs.set('municipalityName', params.municipalityName.trim());
+    if (params.zone?.trim()) qs.set('zone', params.zone.trim());
+    if (params.category) qs.set('category', params.category);
+    const str = qs.toString();
+    return requestJson<{ total: number; items: SimilarSignalSummary[] }>(
+      `/signals/similar${str ? `?${str}` : ''}`
+    );
+  },
+
   getSignal: (id: string) => requestJson<EnrichedSignal>(`/signals/${encodeURIComponent(id)}`),
 
   createSignal: (body: {
-    ibgeCode: string;
+    ibgeCode?: string;
+    customMunicipality?: {
+      name: string;
+      uf: string;
+      hasMunicipalGuard?: boolean;
+    };
     zone: string;
     locationReference: string;
     category: SignalCategory;

@@ -107,16 +107,42 @@ export const App: React.FC = () => {
     void loadIndicators(indicatorIbge);
   }, [loadIndicators, indicatorIbge]);
 
-  const handleOpenSignal = async (id: string) => {
+  const updateUrlPointParam = useCallback((signalId: string | null) => {
+    const url = new URL(window.location.href);
+    if (signalId) {
+      url.searchParams.set('ponto', signalId);
+    } else {
+      url.searchParams.delete('ponto');
+    }
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+
+  const handleOpenSignal = useCallback(async (id: string) => {
     setGlobalError(null);
     setSimilarHint([]);
     try {
       const detail = await api.getSignal(id);
       setSelectedSignal(detail);
       setActiveTab('detail');
+      updateUrlPointParam(detail.id);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setGlobalError(err instanceof ApiClientError ? err.message : 'Não foi possível abrir o detalhe do ponto.');
+    }
+  }, [updateUrlPointParam]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sharedPointId = params.get('ponto');
+    if (sharedPointId) {
+      void handleOpenSignal(sharedPointId);
+    }
+  }, [handleOpenSignal]);
+
+  const handleGoTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    if (tab !== 'detail') {
+      updateUrlPointParam(null);
     }
   };
 
@@ -127,6 +153,7 @@ export const App: React.FC = () => {
     setSelectedSignal(signal);
     setSimilarHint(similar);
     setActiveTab('detail');
+    updateUrlPointParam(signal.id);
     void loadSignals();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -155,9 +182,9 @@ export const App: React.FC = () => {
             className="brand-group"
             role="button"
             tabIndex={0}
-            onClick={() => setActiveTab('board')}
+            onClick={() => handleGoTab('board')}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') setActiveTab('board');
+              if (e.key === 'Enter' || e.key === ' ') handleGoTab('board');
             }}
           >
             <div className="brand-mark" aria-hidden="true">
@@ -173,7 +200,7 @@ export const App: React.FC = () => {
             </div>
             <div>
               <div className="brand-title">A Voz do Povo</div>
-              <p className="brand-subtitle">Escuta territorial anônima, De/Para institucional e cobrança cívica</p>
+              <p className="brand-subtitle">Relato anônimo do bairro, quem é responsável e cobrança pública</p>
             </div>
           </div>
 
@@ -182,7 +209,7 @@ export const App: React.FC = () => {
               id="nav-board"
               type="button"
               className={`nav-btn ${activeTab === 'board' || activeTab === 'detail' ? 'active' : ''}`}
-              onClick={() => setActiveTab('board')}
+              onClick={() => handleGoTab('board')}
             >
               Mural e Cobrança
             </button>
@@ -190,7 +217,7 @@ export const App: React.FC = () => {
               id="nav-official"
               type="button"
               className={`nav-btn ${activeTab === 'official' ? 'active' : ''}`}
-              onClick={() => setActiveTab('official')}
+              onClick={() => handleGoTab('official')}
             >
               Dados Oficiais e Burocracia
             </button>
@@ -198,9 +225,9 @@ export const App: React.FC = () => {
               id="nav-register"
               type="button"
               className={`nav-btn cta ${activeTab === 'register' ? 'active' : ''}`}
-              onClick={() => setActiveTab('register')}
+              onClick={() => handleGoTab('register')}
             >
-              + Registrar Sinal Anônimo
+              + Relatar Problema
             </button>
           </nav>
         </div>
@@ -239,8 +266,8 @@ export const App: React.FC = () => {
             onChangeFilter={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
             onClearFilters={() => setFilters(EMPTY_FILTERS)}
             onSelectSignal={handleOpenSignal}
-            onGoRegister={() => setActiveTab('register')}
-            onGoOfficialData={() => setActiveTab('official')}
+            onGoRegister={() => handleGoTab('register')}
+            onGoOfficialData={() => handleGoTab('official')}
           />
         )}
 
@@ -249,7 +276,8 @@ export const App: React.FC = () => {
             municipalities={municipalities}
             categories={categories}
             onCreated={handleSignalCreated}
-            onCancel={() => setActiveTab('board')}
+            onSelectExisting={handleOpenSignal}
+            onCancel={() => handleGoTab('board')}
           />
         )}
 
@@ -258,7 +286,7 @@ export const App: React.FC = () => {
             signal={selectedSignal}
             similarHint={similarHint}
             onUpdated={handleSignalUpdated}
-            onBack={() => setActiveTab('board')}
+            onBack={() => handleGoTab('board')}
             onSelectOther={handleOpenSignal}
           />
         )}

@@ -976,6 +976,169 @@ textarea:focus-visible {
   object-fit: cover;
 }
 
+/* Sprint 1: Custom City, Similar Signals, Mobilization Share Bar, Voices, Technical Accordion, Dossier Tabs */
+.custom-city-box {
+  background: var(--brand-soft);
+  border: 1px solid #9ec8e6;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.similar-alert-card {
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.similar-alert-title {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #92400e;
+  margin-bottom: 4px;
+}
+
+.similar-alert-sub {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #78350f;
+}
+
+.similar-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.similar-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border: 1px solid #fde68a;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.share-bar {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.share-bar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-whatsapp {
+  background: #15803d;
+  color: #ffffff;
+  border: 1px solid #166534;
+}
+
+.btn-whatsapp:hover {
+  background: #166534;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.voices-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.voice-item {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--brand-primary);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.voice-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.voice-item-date {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.voice-item-note {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.tech-details {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.tech-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.modal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.modal-tab-btn {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.modal-tab-btn.active {
+  color: var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
+  background: var(--bg-surface);
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+
 /* Footer */
 .app-footer {
   border-top: 1px solid var(--border-subtle);

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CategoryCatalogItem,
   EnrichedSignal,
@@ -6,10 +6,19 @@ import {
   MunicipalityCatalogItem,
   PiiViolation,
   SignalCategory,
+  SimilarSignalSummary,
   TimeShift
 } from '../types/api';
 import { api, ApiClientError } from '../services/api';
 import { prepareImageForUpload } from '../utils/imageHelper';
+
+const CUSTOM_MUNICIPALITY_VALUE = '__CUSTOM__';
+
+const BRAZILIAN_UFS = [
+  'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
+  'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN',
+  'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'
+];
 
 interface RegisterSignalFormProps {
   municipalities: MunicipalityCatalogItem[];
@@ -18,6 +27,7 @@ interface RegisterSignalFormProps {
     signal: EnrichedSignal,
     similar: Array<{ id: string; protocolCode: string; locationReference: string; corroborationCount: number }>
   ) => void;
+  onSelectExisting: (id: string) => void;
   onCancel: () => void;
 }
 
@@ -25,10 +35,15 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
   municipalities,
   categories,
   onCreated,
+  onSelectExisting,
   onCancel
 }) => {
   const defaultMun = municipalities[0];
   const [ibgeCode, setIbgeCode] = useState(defaultMun?.ibgeCode || '3550308');
+  const [customCityName, setCustomCityName] = useState('');
+  const [customUf, setCustomUf] = useState('SP');
+  const [customHasGuard, setCustomHasGuard] = useState(false);
+
   const [zone, setZone] = useState(defaultMun?.zones[0] || '');
   const [locationReference, setLocationReference] = useState('');
   const [category, setCategory] = useState<SignalCategory>('ILUMINACAO_PUBLICA');
@@ -43,13 +58,16 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
   const [evidenceCaption, setEvidenceCaption] = useState('');
   const [impersonalConfirmation, setImpersonalConfirmation] = useState(false);
 
+  const [similarMatches, setSimilarMatches] = useState<SimilarSignalSummary[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [piiViolations, setPiiViolations] = useState<PiiViolation[]>([]);
 
+  const isCustomCity = ibgeCode === CUSTOM_MUNICIPALITY_VALUE;
+
   const selectedMunicipality = useMemo(
-    () => municipalities.find((m) => m.ibgeCode === ibgeCode) || defaultMun,
-    [municipalities, ibgeCode, defaultMun]
+    () => (isCustomCity ? undefined : municipalities.find((m) => m.ibgeCode === ibgeCode) || defaultMun),
+    [municipalities, ibgeCode, defaultMun, isCustomCity]
   );
 
   const selectedCategoryInfo = useMemo(
@@ -57,11 +75,44 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
     [categories, category]
   );
 
-  const handleMunicipalityChange = (nextIbge: string) => {
-    setIbgeCode(nextIbge);
-    const mun = municipalities.find((m) => m.ibgeCode === nextIbge);
+  // Busca prévia de pontos semelhantes antes do envio para concentrar força coletiva
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        if (isCustomCity && customCityName.trim().length < 2) {
+          if (active) setSimilarMatches([]);
+          return;
+        }
+        const res = await api.findSimilarSignals({
+          ibgeCode: isCustomCity ? undefined : ibgeCode,
+          municipalityName: isCustomCity ? customCityName.trim() : undefined,
+          zone: zone.trim() || undefined,
+          category
+        });
+        if (active) setSimilarMatches(res.items);
+      } catch {
+        if (active) setSimilarMatches([]);
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [ibgeCode, isCustomCity, customCityName, zone, category]);
+
+  const handleMunicipalityChange = (nextValue: string) => {
+    setIbgeCode(nextValue);
+    if (nextValue === CUSTOM_MUNICIPALITY_VALUE) {
+      setZone('');
+      return;
+    }
+    const mun = municipalities.find((m) => m.ibgeCode === nextValue);
     if (mun && mun.zones.length > 0) {
       setZone(mun.zones[0]);
+    } else {
+      setZone('');
     }
   };
 
@@ -78,7 +129,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
       const prepared = await prepareImageForUpload(file);
       setImageDataUrl(prepared.dataUrl);
       setImageInfo(
-        `${file.name} (${Math.round(prepared.sizeBytes / 1024)} KB${prepared.wasCompressed ? ', ajustada para envio leve' : ''}) — metadados EXIF/GPS serão removidos no servidor.`
+        `${file.name} (${Math.round(prepared.sizeBytes / 1024)} KB${prepared.wasCompressed ? ', ajustada para envio leve' : ''}) — metadados de câmera e localização (EXIF/GPS) serão removidos automaticamente.`
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Não foi possível preparar a imagem.');
@@ -93,18 +144,25 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
 
     try {
       const response = await api.createSignal({
-        ibgeCode,
-        zone,
-        locationReference,
+        ibgeCode: isCustomCity ? undefined : ibgeCode,
+        customMunicipality: isCustomCity
+          ? {
+              name: customCityName.trim(),
+              uf: customUf,
+              hasMunicipalGuard: customHasGuard
+            }
+          : undefined,
+        zone: zone.trim(),
+        locationReference: locationReference.trim(),
         category,
         shift,
-        description,
+        description: description.trim(),
         evidence: attachEvidence
           ? {
               type: evidenceType,
               base64DataUrl: evidenceType === 'IMAGEM_AMBIENTE' ? imageDataUrl : undefined,
-              publicUrl: evidenceType === 'LINK_PUBLICO' ? publicUrl : undefined,
-              caption: evidenceCaption,
+              publicUrl: evidenceType === 'LINK_PUBLICO' ? publicUrl.trim() : undefined,
+              caption: evidenceCaption.trim(),
               impersonalConfirmation
             }
           : undefined
@@ -120,7 +178,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
           setErrorMessage(`${err.message} (${err.details.map((d) => d.message).join(' ')})`);
         }
       } else {
-        setErrorMessage('Erro inesperado ao registrar o sinal territorial.');
+        setErrorMessage('Erro inesperado ao registrar o ponto.');
       }
     } finally {
       setSubmitting(false);
@@ -130,15 +188,15 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
   return (
     <div className="form-layout">
       <section className="panel" aria-labelledby="register-heading">
-        <h2 id="register-heading">Registrar sinal territorial anônimo</h2>
+        <h2 id="register-heading">Relatar problema no seu bairro (100% anônimo)</h2>
         <p className="panel-sub">
-          Sem login, sem nome, sem CPF e sem endereço residencial. Descreva apenas a condição do espaço
-          público para que o sistema faça o De/Para de competência e inicie a régua de cobrança.
+          Sem cadastro, sem nome, sem CPF e sem número de casa. Conte o que está acontecendo no espaço público
+          para descobrir qual órgão deve resolver e gerar sua cobrança pronta.
         </p>
 
         {errorMessage && (
           <div className="alert-box alert-danger" role="alert">
-            <strong>{piiViolations.length > 0 ? 'Proteção de Privacidade (PII Guardrail — HTTP 422): ' : 'Atenção: '}</strong>
+            <strong>{piiViolations.length > 0 ? 'Proteção de Privacidade ativa: ' : 'Atenção: '}</strong>
             {errorMessage}
             {piiViolations.length > 0 && (
               <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
@@ -155,7 +213,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
         <form className="form-stack" onSubmit={handleSubmit}>
           <div className="form-grid-2">
             <div className="field-group">
-              <label htmlFor="reg-municipality">Município (código IBGE)</label>
+              <label htmlFor="reg-municipality">Cidade</label>
               <select
                 id="reg-municipality"
                 className="select"
@@ -165,33 +223,97 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
               >
                 {municipalities.map((m) => (
                   <option key={m.ibgeCode} value={m.ibgeCode}>
-                    {m.name}/{m.uf} (IBGE {m.ibgeCode})
+                    {m.name}/{m.uf}
                   </option>
                 ))}
+                <option value={CUSTOM_MUNICIPALITY_VALUE}>
+                  + Outro município do Brasil (qualquer cidade)
+                </option>
               </select>
             </div>
 
             <div className="field-group">
-              <label htmlFor="reg-zone">Zona / Bairro</label>
-              <select
+              <label htmlFor="reg-zone">Bairro ou região (escolha ou digite o seu)</label>
+              <input
                 id="reg-zone"
-                className="select"
+                type="text"
+                list="zone-suggestions"
+                className="input"
+                placeholder="Ex.: Cidade Tiradentes, Capão Redondo, Centro..."
                 value={zone}
                 onChange={(e) => setZone(e.target.value)}
+                minLength={2}
+                maxLength={120}
                 required
-              >
-                {(selectedMunicipality?.zones || []).map((z) => (
-                  <option key={z} value={z}>
-                    {z}
-                  </option>
-                ))}
-              </select>
+              />
+              {!isCustomCity && selectedMunicipality && (
+                <datalist id="zone-suggestions">
+                  {selectedMunicipality.zones.map((z) => (
+                    <option key={z} value={z} />
+                  ))}
+                </datalist>
+              )}
+              <span className="helper-text">
+                Você pode digitar livremente o nome exato do seu bairro ou comunidade.
+              </span>
             </div>
           </div>
 
+          {isCustomCity && (
+            <div className="custom-city-box">
+              <div className="form-grid-2">
+                <div className="field-group">
+                  <label htmlFor="reg-custom-city">Nome do município</label>
+                  <input
+                    id="reg-custom-city"
+                    type="text"
+                    className="input"
+                    placeholder="Ex.: Ouro Preto, Cotia, Caruaru, Londrina..."
+                    value={customCityName}
+                    onChange={(e) => setCustomCityName(e.target.value)}
+                    minLength={2}
+                    maxLength={100}
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="reg-custom-uf">Estado (UF)</label>
+                  <select
+                    id="reg-custom-uf"
+                    className="select"
+                    value={customUf}
+                    onChange={(e) => setCustomUf(e.target.value)}
+                    required
+                  >
+                    {BRAZILIAN_UFS.map((uf) => (
+                      <option key={uf} value={uf}>
+                        {uf}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <label className="checkbox-row" htmlFor="reg-custom-guard">
+                <input
+                  id="reg-custom-guard"
+                  type="checkbox"
+                  checked={customHasGuard}
+                  onChange={(e) => setCustomHasGuard(e.target.checked)}
+                />
+                <span>
+                  <strong>Minha cidade possui Guarda Municipal</strong>{' '}
+                  <span className="helper-text">
+                    (Se não tiver ou não souber, deixe desmarcado: ajustamos o roteiro direto para Prefeitura + Polícia Militar do estado.)
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
+
           <div className="form-grid-2">
             <div className="field-group">
-              <label htmlFor="reg-category">Tipo de condição territorial</label>
+              <label htmlFor="reg-category">Qual é o problema no local?</label>
               <select
                 id="reg-category"
                 className="select"
@@ -208,7 +330,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
             </div>
 
             <div className="field-group">
-              <label htmlFor="reg-shift">Turno mais crítico</label>
+              <label htmlFor="reg-shift">Horário mais crítico</label>
               <select
                 id="reg-shift"
                 className="select"
@@ -220,18 +342,52 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                 <option value="MADRUGADA">Madrugada (00h – 06h)</option>
                 <option value="MANHA">Manhã (06h – 12h)</option>
                 <option value="TARDE">Tarde (12h – 18h)</option>
-                <option value="RECORRENTE">Recorrente ao longo do dia</option>
+                <option value="RECORRENTE">O dia todo / recorrente</option>
               </select>
             </div>
           </div>
 
+          {similarMatches.length > 0 && (
+            <div className="similar-alert-card" role="region" aria-label="Pontos semelhantes já abertos">
+              <div className="similar-alert-title">
+                Já existem {similarMatches.length} ponto(s) parecido(s) em aberto nesta cidade!
+              </div>
+              <p className="similar-alert-sub">
+                Em vez de dividir forças em relatos separados, você pode abrir um ponto abaixo e clicar em{' '}
+                <strong>“Também passo por isso”</strong> para aumentar o peso da cobrança coletiva:
+              </p>
+              <ul className="similar-list">
+                {similarMatches.map((sim) => (
+                  <li key={sim.id} className="similar-list-item">
+                    <div>
+                      <span className="mono" style={{ fontWeight: 700 }}>
+                        {sim.protocolCode}
+                      </span>{' '}
+                      · <strong>{sim.zone}</strong>
+                      <div className="helper-text" style={{ color: 'var(--text-secondary)' }}>
+                        {sim.locationReference} ({sim.corroborationCount} confirmação(ões))
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => onSelectExisting(sim.id)}
+                    >
+                      Apoiar este ponto →
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="field-group">
-            <label htmlFor="reg-location-ref">Referência de espaço público (sem número de casa)</label>
+            <label htmlFor="reg-location-ref">Onde fica o problema? (ponto público de referência, sem nº de casa)</label>
             <input
               id="reg-location-ref"
               type="text"
               className="input"
-              placeholder="Ex.: Passarela de acesso à estação, entorno da escola pública ou parada de ônibus da avenida"
+              placeholder="Ex.: Passarela da estação, esquina da escola pública ou parada de ônibus da avenida"
               value={locationReference}
               onChange={(e) => setLocationReference(e.target.value)}
               minLength={5}
@@ -241,11 +397,11 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
           </div>
 
           <div className="field-group">
-            <label htmlFor="reg-description">Descrição objetiva da situação no local</label>
+            <label htmlFor="reg-description">Conte o que está acontecendo</label>
             <textarea
               id="reg-description"
               className="textarea"
-              placeholder="Descreva o problema urbano ou de segurança preventiva observado. Não informe nomes, CPF, telefones, placas ou números de residências."
+              placeholder="Descreva a situação observada na rua ou espaço público. Não coloque nomes, CPF, telefones, placas ou números de casas."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               minLength={15}
@@ -253,8 +409,8 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
               required
             />
             <span className="helper-text">
-              Dica para avaliação: tente incluir um CPF fictício (ex.: 123.456.789-00) para testar o bloqueio
-              automático do PII Guardrail (HTTP 422).
+              Proteção automática de privacidade ativa: dados pessoais como CPF, telefone, e-mail ou placa são
+              bloqueados antes da publicação.
             </span>
           </div>
 
@@ -267,29 +423,29 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                 onChange={(e) => setAttachEvidence(e.target.checked)}
               />
               <span>
-                <strong>Anexar prova concreta opcional</strong> (foto do espaço público com remoção automática de
-                EXIF/GPS + selo SHA-256, ou link de referência pública)
+                <strong>Anexar foto ou link como prova concreta (opcional)</strong> — removemos automaticamente
+                dados ocultos de câmera/GPS da foto e geramos um selo de integridade.
               </span>
             </label>
 
             {attachEvidence && (
               <>
                 <div className="field-group">
-                  <label htmlFor="reg-evidence-type">Formato da prova concreta</label>
+                  <label htmlFor="reg-evidence-type">Tipo de prova</label>
                   <select
                     id="reg-evidence-type"
                     className="select"
                     value={evidenceType}
                     onChange={(e) => setEvidenceType(e.target.value as EvidenceType)}
                   >
-                    <option value="IMAGEM_AMBIENTE">Foto do ambiente / infraestrutura (JPEG, PNG ou WebP)</option>
-                    <option value="LINK_PUBLICO">Link público HTTPS (notícia local ou página oficial)</option>
+                    <option value="IMAGEM_AMBIENTE">Foto do local / estrutura pública (JPEG, PNG ou WebP)</option>
+                    <option value="LINK_PUBLICO">Link público de notícia local ou página oficial (HTTPS)</option>
                   </select>
                 </div>
 
                 {evidenceType === 'IMAGEM_AMBIENTE' ? (
                   <div className="field-group">
-                    <label htmlFor="reg-evidence-file">Selecionar imagem do ambiente (até 250 KB)</label>
+                    <label htmlFor="reg-evidence-file">Escolher foto do ambiente (até 250 KB)</label>
                     <input
                       id="reg-evidence-file"
                       type="file"
@@ -300,12 +456,12 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                     />
                     {imageInfo && <span className="helper-text">{imageInfo}</span>}
                     {imageDataUrl && (
-                      <img src={imageDataUrl} alt="Pré-visualização da evidência ambiental" className="evidence-preview-img" />
+                      <img src={imageDataUrl} alt="Pré-visualização da foto do local" className="evidence-preview-img" />
                     )}
                   </div>
                 ) : (
                   <div className="field-group">
-                    <label htmlFor="reg-evidence-url">Link público HTTPS</label>
+                    <label htmlFor="reg-evidence-url">Endereço do link público (HTTPS)</label>
                     <input
                       id="reg-evidence-url"
                       type="url"
@@ -319,12 +475,12 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                 )}
 
                 <div className="field-group">
-                  <label htmlFor="reg-evidence-caption">Legenda da evidência</label>
+                  <label htmlFor="reg-evidence-caption">O que a foto ou link mostra?</label>
                   <input
                     id="reg-evidence-caption"
                     type="text"
                     className="input"
-                    placeholder="Ex.: Luminárias apagadas no corredor de pedestres próximo à parada"
+                    placeholder="Ex.: Três postes apagados na calçada próxima ao ponto de ônibus"
                     value={evidenceCaption}
                     onChange={(e) => setEvidenceCaption(e.target.value)}
                     minLength={5}
@@ -342,8 +498,8 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                     required
                   />
                   <span>
-                    Confirmo que esta evidência mostra <strong>apenas espaço público/infraestrutura</strong>, sem
-                    rostos de pessoas, placas de veículos ou números de residências.
+                    Confirmo que esta imagem mostra <strong>apenas o espaço público</strong>, sem rostos de pessoas,
+                    placas de carros ou números de residências.
                   </span>
                 </label>
               </>
@@ -352,7 +508,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
 
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <button id="btn-submit-signal" type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Validando privacidade e classificando...' : 'Classificar De/Para e publicar sinal'}
+              {submitting ? 'Verificando privacidade e publicando...' : 'Descobrir quem cobrar e publicar'}
             </button>
             <button id="btn-cancel-register" type="button" className="btn btn-secondary" onClick={onCancel}>
               Voltar ao mural
@@ -361,39 +517,37 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
         </form>
       </section>
 
-      <aside className="panel" aria-label="Prévia da tradução burocrática De/Para">
-        <h2>Prévia do De/Para Institucional</h2>
+      <aside className="panel" aria-label="Quem é responsável por este problema">
+        <h2>Quem é responsável por isso?</h2>
         <p className="panel-sub">
-          Antes mesmo de enviar, veja como a burocracia divide a responsabilidade para a categoria escolhida:
+          Antes mesmo de publicar, veja quem a lei obriga a resolver o problema escolhido e em quanto tempo você
+          pode cobrar o próximo órgão:
         </p>
 
         {selectedCategoryInfo ? (
           <dl className="kv-list">
             <div className="kv-item">
-              <dt>Taxonomia técnica</dt>
-              <dd>
-                <span className="mono">{selectedCategoryInfo.technicalTaxonomyCode}</span> —{' '}
-                {selectedCategoryInfo.technicalTaxonomyLabel}
-              </dd>
-            </div>
-            <div className="kv-item">
-              <dt>Esfera primária responsável</dt>
+              <dt>Quem responde primeiro</dt>
               <dd>
                 <span className={`badge badge-sphere-${selectedCategoryInfo.primarySphere.toLowerCase()}`}>
-                  {selectedCategoryInfo.primarySphere}
+                  {selectedCategoryInfo.primarySphere === 'MUNICIPIO'
+                    ? 'Prefeitura / Município'
+                    : selectedCategoryInfo.primarySphere === 'ESTADO'
+                      ? 'Governo do Estado (PM / PC)'
+                      : 'Prefeitura + Governo do Estado'}
                 </span>
               </dd>
             </div>
             <div className="kv-item">
-              <dt>Prazo de referência (1º nível)</dt>
-              <dd>{selectedCategoryInfo.defaultSlaDays} dias corridos antes de liberar escalonamento</dd>
+              <dt>Prazo para cobrar o próximo nível</dt>
+              <dd>Se não houver resposta em <strong>{selectedCategoryInfo.defaultSlaDays} dias</strong>, liberamos o próximo degrau (Ouvidoria, CONSEG ou Ministério Público).</dd>
             </div>
             <div className="kv-item">
-              <dt>Por que este órgão responde</dt>
+              <dt>Por que esse órgão deve agir</dt>
               <dd>{selectedCategoryInfo.competencyExplanation}</dd>
             </div>
             <div className="kv-item">
-              <dt>Onde a informação costuma se perder</dt>
+              <dt>Onde o pedido costuma travar</dt>
               <dd>{selectedCategoryInfo.bureaucracyGapNote}</dd>
             </div>
             <div className="kv-item">
@@ -402,6 +556,16 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
             </div>
           </dl>
         ) : null}
+
+        {selectedCategoryInfo && (
+          <details className="tech-details" style={{ marginTop: '14px' }}>
+            <summary>Ver classificação técnica padronizada (De/Para)</summary>
+            <p className="helper-text" style={{ margin: '8px 0 0' }}>
+              Código <span className="mono">{selectedCategoryInfo.technicalTaxonomyCode}</span> —{' '}
+              {selectedCategoryInfo.technicalTaxonomyLabel}
+            </p>
+          </details>
+        )}
       </aside>
     </div>
   );

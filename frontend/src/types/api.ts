@@ -45,8 +45,21 @@ export interface MunicipalityCatalogItem {
   regionLabel: string;
   isPilot: boolean;
   hasMunicipalGuard: boolean;
+  isCustomFallback?: boolean;
   zones: string[];
   officialChannels: Record<string, OfficialChannel>;
+}
+
+export interface SimilarSignalSummary {
+  id: string;
+  protocolCode: string;
+  municipalityName: string;
+  uf: string;
+  zone: string;
+  locationReference: string;
+  category: SignalCategory;
+  corroborationCount: number;
+  isSyntheticDemo: boolean;
 }
 
 export interface CategoryCatalogItem {
@@ -227,6 +240,8 @@ export interface DossierResponse {
   protocolCode: string;
   isSyntheticDemo: boolean;
   disclaimer: string;
+  plainTextProtocol: string;
+  whatsappMessage: string;
   markdown: string;
   slaAndNextStep: {
     currentStatus: string;

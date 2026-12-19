@@ -171,14 +171,25 @@ export class FirestoreSignalRepository implements SignalRepository {
   async listMunicipalities(): Promise<MunicipalityCatalogItem[]> {
     await this.init();
     const snap = await this.db.collection('municipalities').get();
-    if (snap.empty) return MUNICIPALITIES_CATALOG;
-    return snap.docs.map((doc) => doc.data() as MunicipalityCatalogItem);
+    const byCode = new Map<string, MunicipalityCatalogItem>();
+    for (const m of MUNICIPALITIES_CATALOG) {
+      byCode.set(m.ibgeCode, m);
+    }
+    for (const doc of snap.docs) {
+      const data = doc.data() as MunicipalityCatalogItem;
+      if (!byCode.has(data.ibgeCode)) {
+        byCode.set(data.ibgeCode, data);
+      }
+    }
+    return Array.from(byCode.values());
   }
 
   async getMunicipality(ibgeCode: string): Promise<MunicipalityCatalogItem | undefined> {
     await this.init();
+    const fromStatic = MUNICIPALITIES_CATALOG.find((m) => m.ibgeCode === ibgeCode);
+    if (fromStatic) return fromStatic;
     const doc = await this.db.collection('municipalities').doc(ibgeCode).get();
-    if (!doc.exists) return MUNICIPALITIES_CATALOG.find((m) => m.ibgeCode === ibgeCode);
+    if (!doc.exists) return undefined;
     return doc.data() as MunicipalityCatalogItem;
   }
 

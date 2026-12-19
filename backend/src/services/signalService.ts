@@ -24,6 +24,7 @@ import { evaluateSlaAndEscalation, isTransitionAllowed } from '../engines/slaEsc
 import { CivicAccountabilityDossier, generateAccountabilityDossier } from '../engines/dossierGenerator';
 import { listIndicatorsForTerritory, matchOfficialIndicators } from '../data/officialIndicators';
 import { COMPETENCY_MATRIX } from '../data/competencyMatrix';
+import { buildFallbackMunicipality } from '../data/municipalities';
 
 export class DomainNotFoundError extends Error {
   public readonly statusCode = 404;
@@ -93,12 +94,19 @@ export class SignalService {
     return listIndicatorsForTerritory(undefined, uf);
   }
 
-  private async enrichSignal(signal: TerritorialSignal): Promise<EnrichedSignal> {
-    const municipality = await this.repository.getMunicipality(signal.ibgeCode);
-    if (!municipality) {
-      throw new DomainNotFoundError(`Município IBGE ${signal.ibgeCode} não encontrado no catálogo.`);
-    }
+  private async resolveMunicipalityForSignal(signal: TerritorialSignal): Promise<MunicipalityCatalogItem> {
+    const found = await this.repository.getMunicipality(signal.ibgeCode);
+    if (found) return found;
+    return buildFallbackMunicipality({
+      ibgeCode: signal.ibgeCode,
+      name: signal.municipalityName,
+      uf: signal.uf,
+      hasMunicipalGuard: signal.hasMunicipalGuard
+    });
+  }
 
+  private async enrichSignal(signal: TerritorialSignal): Promise<EnrichedSignal> {
+    const municipality = await this.resolveMunicipalityForSignal(signal);
     const officialContext = matchOfficialIndicators(signal.ibgeCode, signal.uf, signal.category);
     const reliability = evaluateReliability(signal, officialContext);
     const sla = evaluateSlaAndEscalation(signal, municipality);
@@ -168,6 +176,58 @@ export class SignalService {
     };
   }
 
+  async findSimilarSignals(params: {
+    ibgeCode?: string;
+    municipalityName?: string;
+    zone?: string;
+    category?: SignalCategory;
+  }): Promise<
+    Array<{
+      id: string;
+      protocolCode: string;
+      municipalityName: string;
+      uf: string;
+      zone: string;
+      locationReference: string;
+      category: SignalCategory;
+      corroborationCount: number;
+      isSyntheticDemo: boolean;
+    }>
+  > {
+    const existing = await this.repository.listSignals();
+    const normZone = (params.zone || '').trim().toLowerCase();
+    const normMunName = (params.municipalityName || '').trim().toLowerCase();
+
+    const matches = existing
+      .filter((s) => {
+        if (s.status === 'RESOLVIDO') return false;
+        if (params.category && s.category !== params.category) return false;
+        if (params.ibgeCode && s.ibgeCode !== params.ibgeCode) return false;
+        if (!params.ibgeCode && normMunName && s.municipalityName.toLowerCase() !== normMunName) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const aZoneMatch = normZone && a.zone.toLowerCase().includes(normZone) ? 1 : 0;
+        const bZoneMatch = normZone && b.zone.toLowerCase().includes(normZone) ? 1 : 0;
+        if (bZoneMatch !== aZoneMatch) return bZoneMatch - aZoneMatch;
+        return b.corroborationCount - a.corroborationCount;
+      })
+      .slice(0, 4)
+      .map((s) => ({
+        id: s.id,
+        protocolCode: s.protocolCode,
+        municipalityName: s.municipalityName,
+        uf: s.uf,
+        zone: s.zone,
+        locationReference: s.locationReference,
+        category: s.category,
+        corroborationCount: s.corroborationCount,
+        isSyntheticDemo: s.isSyntheticDemo
+      }));
+
+    return matches;
+  }
+
   async listSignals(filters: SignalListFilters = {}): Promise<{
     items: EnrichedSignal[];
     total: number;
@@ -180,7 +240,7 @@ export class SignalService {
 
     const filtered = allEnriched.filter((item) => {
       if (filters.ibgeCode && item.ibgeCode !== filters.ibgeCode) return false;
-      if (filters.zone && item.zone.toLowerCase() !== filters.zone.toLowerCase()) return false;
+      if (filters.zone && !item.zone.toLowerCase().includes(filters.zone.toLowerCase())) return false;
       if (filters.category && item.category !== filters.category) return false;
       if (filters.sphere && item.dePara.primarySphere !== filters.sphere) return false;
       if (filters.status && item.status !== filters.status) return false;
@@ -191,6 +251,7 @@ export class SignalService {
         const haystack = [
           item.protocolCode,
           item.municipalityName,
+          item.uf,
           item.zone,
           item.locationReference,
           item.description,
@@ -208,7 +269,7 @@ export class SignalService {
     const summary = this.buildSummary(filtered);
     const emptyStateMessage =
       filtered.length === 0
-        ? 'Nenhum sinal territorial encontrado para os filtros aplicados. Limpe os filtros ou registre um novo ponto no território (ausência de registros não significa ausência de problemas).'
+        ? 'Nenhum ponto encontrado para os filtros aplicados. Limpe os filtros ou registre um novo ponto no território (ausência de registros não significa ausência de problemas).'
         : null;
 
     return {
@@ -233,16 +294,32 @@ export class SignalService {
     signal: EnrichedSignal;
     similarActiveSignals: Array<{ id: string; protocolCode: string; locationReference: string; corroborationCount: number }>;
   }> {
-    const municipality = await this.repository.getMunicipality(input.ibgeCode);
+    let municipality: MunicipalityCatalogItem | undefined;
+
+    if (input.ibgeCode) {
+      municipality = await this.repository.getMunicipality(input.ibgeCode);
+    }
+
+    if (!municipality && input.customMunicipality) {
+      municipality = buildFallbackMunicipality({
+        ibgeCode: input.ibgeCode,
+        name: input.customMunicipality.name,
+        uf: input.customMunicipality.uf,
+        hasMunicipalGuard: input.customMunicipality.hasMunicipalGuard
+      });
+    }
+
     if (!municipality) {
       throw new DomainValidationError(
         'UNKNOWN_MUNICIPALITY',
-        `Código IBGE "${input.ibgeCode}" não está cadastrado no catálogo atual. Consulte GET /api/catalog/municipalities.`
+        'Informe um município do catálogo ou preencha nome e UF de qualquer município brasileiro.'
       );
     }
 
     // 1. Privacy by Design: block personal data before any processing or persistence
     assertNoPii({
+      municipalityName: input.customMunicipality?.name,
+      zone: input.zone,
       locationReference: input.locationReference,
       description: input.description,
       evidenceCaption: input.evidence?.caption
@@ -259,7 +336,7 @@ export class SignalService {
     const similarActiveSignals = existing
       .filter(
         (s) =>
-          s.ibgeCode === input.ibgeCode &&
+          s.ibgeCode === municipality!.ibgeCode &&
           s.zone.toLowerCase() === input.zone.trim().toLowerCase() &&
           s.category === input.category &&
           s.status !== 'RESOLVIDO'
@@ -318,6 +395,7 @@ export class SignalService {
       ibgeCode: municipality.ibgeCode,
       municipalityName: municipality.name,
       uf: municipality.uf,
+      hasMunicipalGuard: municipality.hasMunicipalGuard,
       zone: input.zone.trim(),
       locationReference: input.locationReference.trim(),
       category: input.category,
@@ -442,10 +520,7 @@ export class SignalService {
     if (!signal) {
       throw new DomainNotFoundError(`Sinal territorial "${id}" não encontrado.`);
     }
-    const municipality = await this.repository.getMunicipality(signal.ibgeCode);
-    if (!municipality) {
-      throw new DomainNotFoundError(`Município IBGE ${signal.ibgeCode} não encontrado.`);
-    }
+    const municipality = await this.resolveMunicipalityForSignal(signal);
 
     const now = new Date().toISOString();
     const updated: TerritorialSignal = {

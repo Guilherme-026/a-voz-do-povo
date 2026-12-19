@@ -8,37 +8,49 @@ import {
   SignalStatus
 } from '../types/domain';
 
-const createSignalSchema = z.object({
-  ibgeCode: z.string().regex(/^\d{7}$/, 'Código IBGE deve conter exatamente 7 dígitos numéricos.'),
-  zone: z.string().min(3, 'Informe a zona ou bairro (mínimo 3 caracteres).').max(120),
-  locationReference: z
-    .string()
-    .min(5, 'Informe uma referência pública do local (ex.: estação, praça, ponto de ônibus).')
-    .max(180),
-  category: z.enum([
-    'ILUMINACAO_PUBLICA',
-    'ENTORNO_ESCOLAR',
-    'PONTO_ONIBUS_ESTACAO',
-    'TERRENO_IMOVEL_ABANDONADO',
-    'AUSENCIA_RONDA_PREVENTIVA',
-    'REINCIDENCIA_FURTO_ROUBO_VIA',
-    'CONFLITO_PERTURBACAO_ORDEM'
-  ]),
-  shift: z.enum(['MANHA', 'TARDE', 'NOITE', 'MADRUGADA', 'RECORRENTE']),
-  description: z
-    .string()
-    .min(15, 'Descreva brevemente a condição territorial observada (mínimo 15 caracteres).')
-    .max(800, 'Descrição deve ter no máximo 800 caracteres.'),
-  evidence: z
-    .object({
-      type: z.enum(['IMAGEM_AMBIENTE', 'LINK_PUBLICO']),
-      base64DataUrl: z.string().optional(),
-      publicUrl: z.string().optional(),
-      caption: z.string().min(5, 'Descreva brevemente o que a evidência mostra.').max(200),
-      impersonalConfirmation: z.boolean()
-    })
-    .optional()
-});
+const createSignalSchema = z
+  .object({
+    ibgeCode: z.string().regex(/^\d{7}$/, 'Código IBGE deve conter exatamente 7 dígitos numéricos.').optional(),
+    customMunicipality: z
+      .object({
+        name: z.string().min(2, 'Informe o nome do município (mínimo 2 caracteres).').max(100),
+        uf: z.string().regex(/^[A-Za-z]{2}$/, 'UF deve conter exatamente 2 letras (ex.: SP, MG, BA).'),
+        hasMunicipalGuard: z.boolean().optional()
+      })
+      .optional(),
+    zone: z.string().min(2, 'Informe o bairro ou região (mínimo 2 caracteres).').max(120),
+    locationReference: z
+      .string()
+      .min(5, 'Informe uma referência pública do local (ex.: estação, praça, ponto de ônibus).')
+      .max(180),
+    category: z.enum([
+      'ILUMINACAO_PUBLICA',
+      'ENTORNO_ESCOLAR',
+      'PONTO_ONIBUS_ESTACAO',
+      'TERRENO_IMOVEL_ABANDONADO',
+      'AUSENCIA_RONDA_PREVENTIVA',
+      'REINCIDENCIA_FURTO_ROUBO_VIA',
+      'CONFLITO_PERTURBACAO_ORDEM'
+    ]),
+    shift: z.enum(['MANHA', 'TARDE', 'NOITE', 'MADRUGADA', 'RECORRENTE']),
+    description: z
+      .string()
+      .min(15, 'Descreva brevemente a condição territorial observada (mínimo 15 caracteres).')
+      .max(800, 'Descrição deve ter no máximo 800 caracteres.'),
+    evidence: z
+      .object({
+        type: z.enum(['IMAGEM_AMBIENTE', 'LINK_PUBLICO']),
+        base64DataUrl: z.string().optional(),
+        publicUrl: z.string().optional(),
+        caption: z.string().min(5, 'Descreva brevemente o que a evidência mostra.').max(200),
+        impersonalConfirmation: z.boolean()
+      })
+      .optional()
+  })
+  .refine((data) => Boolean(data.ibgeCode || data.customMunicipality), {
+    message: 'Selecione um município da lista ou informe o nome e UF de qualquer município brasileiro.',
+    path: ['ibgeCode']
+  });
 
 const corroborateSchema = z.object({
   shiftObserved: z.enum(['MANHA', 'TARDE', 'NOITE', 'MADRUGADA', 'RECORRENTE']),
@@ -73,7 +85,7 @@ export function createApiRouter(service: SignalService): Router {
   router.get('/', (_req, res) => {
     res.json({
       name: 'A Voz do Povo — API de Escuta Territorial, De/Para Institucional e Cobrança Cívica',
-      version: '1.0.0',
+      version: '1.1.0',
       hackathon: 'Hackathon de Natal — Papo de Dev RJ 2026 (Segurança Pública)',
       disclaimer:
         'Projeto cívico demonstrativo sem coleta de dados pessoais. Não substitui canais oficiais de emergência (190 / 180 / 181).',
@@ -83,6 +95,7 @@ export function createApiRouter(service: SignalService): Router {
         'GET /api/catalog/categories',
         'GET /api/indicators?ibgeCode=3550308',
         'GET /api/signals?ibgeCode=&category=&sphere=&status=&reliabilityLevel=&search=',
+        'GET /api/signals/similar?ibgeCode=&municipalityName=&zone=&category=',
         'POST /api/signals',
         'GET /api/signals/:id',
         'POST /api/signals/:id/corroborate',
@@ -115,7 +128,7 @@ export function createApiRouter(service: SignalService): Router {
       const municipalities = await service.listMunicipalities();
       res.json({
         total: municipalities.length,
-        standard: 'Código IBGE de 7 dígitos (pronto para os 5.570 municípios brasileiros)',
+        standard: 'Código IBGE de 7 dígitos + suporte dinâmico a qualquer um dos 5.570 municípios brasileiros',
         items: municipalities
       });
     })
@@ -142,6 +155,25 @@ export function createApiRouter(service: SignalService): Router {
           'Cada indicador declara explicitamente seu escopo (MUNICIPAL, ESTADUAL ou NACIONAL), unidade e fonte oficial. Não atribua causalidade isolada a partir de um único número.',
         items
       });
+    })
+  );
+
+  router.get(
+    '/signals/similar',
+    asyncHandler(async (req, res) => {
+      const items = await service.findSimilarSignals({
+        ibgeCode: typeof req.query.ibgeCode === 'string' && req.query.ibgeCode ? req.query.ibgeCode : undefined,
+        municipalityName:
+          typeof req.query.municipalityName === 'string' && req.query.municipalityName
+            ? req.query.municipalityName
+            : undefined,
+        zone: typeof req.query.zone === 'string' ? req.query.zone : undefined,
+        category:
+          typeof req.query.category === 'string' && req.query.category
+            ? (req.query.category as SignalCategory)
+            : undefined
+      });
+      res.json({ total: items.length, items });
     })
   );
 

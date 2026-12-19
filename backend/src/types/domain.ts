@@ -45,6 +45,7 @@ export interface MunicipalityCatalogItem {
   regionLabel: string;
   isPilot: boolean;
   hasMunicipalGuard: boolean;
+  isCustomFallback?: boolean;
   zones: string[];
   officialChannels: {
     prefeituraZeladoria: OfficialChannel;
@@ -177,6 +178,7 @@ export interface TerritorialSignal {
   ibgeCode: string;
   municipalityName: string;
   uf: string;
+  hasMunicipalGuard?: boolean;
   zone: string;
   locationReference: string;
   category: SignalCategory;
@@ -209,7 +211,12 @@ export interface PiiViolation {
 }
 
 export interface CreateSignalInput {
-  ibgeCode: string;
+  ibgeCode?: string;
+  customMunicipality?: {
+    name: string;
+    uf: string;
+    hasMunicipalGuard?: boolean;
+  };
   zone: string;
   locationReference: string;
   category: SignalCategory;
