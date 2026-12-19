@@ -93,8 +93,9 @@ A criminologia mostra que grande parte das ocorrências se concentra em uma pequ
 
 ### Visão visual da proposta e da entrega
 
-- **Diagrama de fluxo (Dor → Ações → Resultados):**
-  `![Diagrama de arquitetura e fluxo de valor do A Voz do Povo](imagens/diagrama-a-voz-do-povo.png)` *(adicionar imagem em `docs/imagens/` antes do envio)*
+- **Diagrama de fluxo (Dor → Ações → Resultados esperados):**
+
+![Diagrama de arquitetura e fluxo de valor do A Voz do Povo](imagens/diagrama-a-voz-do-povo.png)
 - **Mural de visibilidade e placar de pequenas vitórias:**
   `![Mural territorial do A Voz do Povo](imagens/print-mural.png)` *(adicionar print real após concluir o MVP)*
 - **Registro anônimo, PII Guardrail e prova concreta higienizada:**

@@ -16,6 +16,8 @@ O **A Voz do Povo** é uma aplicação web cívica com núcleo Back-End voltado 
 
 > **Aviso institucional e de privacidade:** O **A Voz do Povo** é um projeto demonstrativo desenvolvido para o Hackathon de Natal — Papo de Dev RJ 2026. **Não é um canal oficial de emergência, não substitui 190 / 180 / 181 / Delegacias e não coleta dados pessoais nem denúncias reais.**
 
+![Diagrama de arquitetura e fluxo de valor do A Voz do Povo](docs/imagens/diagrama-a-voz-do-povo.png)
+
 ## Acesso à entrega
 
 - **Aplicação web (Front-end na HostGator):** [A PREENCHER APÓS DEPLOY: https://seu-dominio-hostgator.com.br]
@@ -140,4 +142,4 @@ Consulte o documento de [entendimento do projeto](docs/perguntas-projeto.md), co
 
 ## Materiais complementares — opcional
 
-- **Diagrama de fluxo e proposta de valor:** `docs/imagens/diagrama-a-voz-do-povo.png` *(adicionar imagem gerada em `docs/imagens/` antes da submissão)*
+- **Diagrama de fluxo e proposta de valor:** [diagrama-a-voz-do-povo.png](docs/imagens/diagrama-a-voz-do-povo.png)
