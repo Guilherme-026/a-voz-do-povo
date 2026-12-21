@@ -6,6 +6,7 @@ import {
   EnrichedSignal,
   MunicipalityCatalogItem,
   OfficialIndicator,
+  PaginationMeta,
   PostType,
   SignalSortMode
 } from './types/api';
@@ -19,6 +20,7 @@ import { EmergencyModal } from './components/EmergencyModal';
 
 type ActiveTab = 'board' | 'portals' | 'register' | 'official' | 'detail';
 
+const PAGE_SIZE = 10;
 const CONFIRMED_STORAGE_KEY = 'avp_confirmed_signals_v1';
 const NORMALIZED_STORAGE_KEY = 'avp_normalized_signals_v1';
 
@@ -51,10 +53,12 @@ export const App: React.FC = () => {
 
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [signals, setSignals] = useState<EnrichedSignal[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [emptyStateMessage, setEmptyStateMessage] = useState<string | null>(null);
   const [dataNotice, setDataNotice] = useState('');
   const [loadingBoard, setLoadingBoard] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const [selectedSignal, setSelectedSignal] = useState<EnrichedSignal | null>(null);
   const [registerPortalId, setRegisterPortalId] = useState<string | undefined>(undefined);
@@ -83,6 +87,10 @@ export const App: React.FC = () => {
       document.documentElement.dataset.theme = 'dark';
     } else {
       delete document.documentElement.dataset.theme;
+    }
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', theme === 'dark' ? '#111418' : '#006874');
     }
     try {
       window.localStorage.setItem('avp_theme', theme);
@@ -140,8 +148,16 @@ export const App: React.FC = () => {
     setLoadingBoard(true);
     setGlobalError(null);
     try {
-      const res = await api.listSignals(filters);
+      const res = await api.listSignals({ ...filters, limit: PAGE_SIZE, offset: 0 });
       setSignals(res.items);
+      setPagination(
+        res.pagination ?? {
+          total: res.total,
+          limit: PAGE_SIZE,
+          offset: 0,
+          hasMore: res.items.length < res.total
+        }
+      );
       setSummary(res.summary);
       setEmptyStateMessage(res.emptyStateMessage);
       setDataNotice(res.dataNotice);
@@ -155,6 +171,41 @@ export const App: React.FC = () => {
       setLoadingBoard(false);
     }
   }, [filters]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore || !pagination?.hasMore) return;
+    setLoadingMore(true);
+    setGlobalError(null);
+    try {
+      const res = await api.listSignals({
+        ...filters,
+        limit: PAGE_SIZE,
+        offset: signals.length
+      });
+      setSignals((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const nextItems = res.items.filter((item) => !seen.has(item.id));
+        return [...prev, ...nextItems];
+      });
+      setPagination(
+        res.pagination ?? {
+          total: res.total,
+          limit: PAGE_SIZE,
+          offset: signals.length,
+          hasMore: signals.length + res.items.length < res.total
+        }
+      );
+      setSummary(res.summary);
+    } catch (err) {
+      setGlobalError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Não foi possível carregar mais publicações agora.'
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [filters, loadingMore, pagination, signals.length]);
 
   const loadIndicators = useCallback(async (ibge: string) => {
     try {
@@ -312,7 +363,7 @@ export const App: React.FC = () => {
             <button
               id="nav-board"
               type="button"
-              className={`nav-btn ${activeTab === 'board' || activeTab === 'detail' ? 'active' : ''}`}
+              className={`nav-btn nav-desktop-only ${activeTab === 'board' || activeTab === 'detail' ? 'active' : ''}`}
               onClick={() => handleGoTab('board')}
             >
               Timeline
@@ -320,7 +371,7 @@ export const App: React.FC = () => {
             <button
               id="nav-portals"
               type="button"
-              className={`nav-btn ${activeTab === 'portals' ? 'active' : ''}`}
+              className={`nav-btn nav-desktop-only ${activeTab === 'portals' ? 'active' : ''}`}
               onClick={() => handleGoTab('portals')}
             >
               Portais ({portals.length})
@@ -346,7 +397,7 @@ export const App: React.FC = () => {
             <button
               id="nav-emergency"
               type="button"
-              className="nav-btn nav-emergency-btn"
+              className="nav-btn nav-emergency-btn nav-desktop-only"
               onClick={() => setShowEmergency(true)}
             >
               🚨 Emergência
@@ -354,7 +405,7 @@ export const App: React.FC = () => {
             <button
               id="nav-register"
               type="button"
-              className={`nav-btn cta ${activeTab === 'register' ? 'active' : ''}`}
+              className={`nav-btn cta nav-desktop-only ${activeTab === 'register' ? 'active' : ''}`}
               onClick={() => handleGoRegister(filters.portalId || undefined)}
             >
               + Publicar
@@ -386,10 +437,12 @@ export const App: React.FC = () => {
         {activeTab === 'board' && (
           <SignalBoard
             items={signals}
+            pagination={pagination}
             summary={summary}
             emptyStateMessage={emptyStateMessage}
             dataNotice={dataNotice}
             loading={loadingBoard}
+            loadingMore={loadingMore}
             portals={portals}
             municipalities={municipalities}
             exportCsvUrl={exportCsvUrl}
@@ -401,6 +454,7 @@ export const App: React.FC = () => {
             onSelectSignal={handleOpenSignal}
             onQuickConfirm={handleQuickConfirm}
             onQuickNormalize={handleQuickNormalize}
+            onLoadMore={handleLoadMore}
             onGoRegister={handleGoRegister}
             onOpenEmergency={() => setShowEmergency(true)}
             onGoPortals={() => handleGoTab('portals')}
@@ -466,6 +520,79 @@ export const App: React.FC = () => {
           <span>Não substitui canais oficiais: 190 (PM) · 180 (Mulher) · 181 (Disque-Denúncia) · 192 (SAMU).</span>
         </div>
       </footer>
+
+      {/* Material Design 3 Mobile Bottom Navigation Bar (< 860px) */}
+      <nav className="mobile-bottom-nav" aria-label="Navegação rápida mobile">
+        <button
+          id="mobile-nav-board"
+          type="button"
+          className={`mobile-nav-item ${activeTab === 'board' || activeTab === 'detail' ? 'active' : ''}`}
+          onClick={() => handleGoTab('board')}
+        >
+          <span className="mobile-nav-pill" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M4 6h16M4 12h16M4 18h10"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+          <span className="mobile-nav-label">Timeline</span>
+        </button>
+
+        <button
+          id="mobile-nav-portals"
+          type="button"
+          className={`mobile-nav-item ${activeTab === 'portals' ? 'active' : ''}`}
+          onClick={() => handleGoTab('portals')}
+        >
+          <span className="mobile-nav-pill" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M4 11a8 8 0 0 1 16 0c0 5-8 10-8 10S4 16 4 11Z"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
+              />
+              <circle cx="12" cy="11" r="2.5" stroke="currentColor" strokeWidth="1.9" />
+            </svg>
+          </span>
+          <span className="mobile-nav-label">Portais</span>
+        </button>
+
+        <button
+          id="mobile-nav-register"
+          type="button"
+          className={`mobile-nav-item ${activeTab === 'register' ? 'active' : ''}`}
+          onClick={() => handleGoRegister(filters.portalId || undefined)}
+        >
+          <span className="mobile-nav-pill" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 5v14M5 12h14"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+          <span className="mobile-nav-label">Publicar</span>
+        </button>
+
+        <button
+          id="mobile-nav-emergency"
+          type="button"
+          className="mobile-nav-item emergency-item"
+          onClick={() => setShowEmergency(true)}
+        >
+          <span className="mobile-nav-pill" aria-hidden="true">
+            🚨
+          </span>
+          <span className="mobile-nav-label">190</span>
+        </button>
+      </nav>
 
       {showEmergency && <EmergencyModal onClose={() => setShowEmergency(false)} />}
     </div>

@@ -4,6 +4,7 @@ import {
   DashboardSummary,
   EnrichedSignal,
   MunicipalityCatalogItem,
+  PaginationMeta,
   PostType,
   SignalSortMode,
   VerificationStatus
@@ -11,10 +12,12 @@ import {
 
 interface SignalBoardProps {
   items: EnrichedSignal[];
+  pagination: PaginationMeta | null;
   summary: DashboardSummary | null;
   emptyStateMessage: string | null;
   dataNotice: string;
   loading: boolean;
+  loadingMore: boolean;
   portals: CommunityPortal[];
   municipalities: MunicipalityCatalogItem[];
   exportCsvUrl: string;
@@ -32,6 +35,7 @@ interface SignalBoardProps {
   onSelectSignal: (id: string) => void;
   onQuickConfirm: (signal: EnrichedSignal) => Promise<void>;
   onQuickNormalize: (signal: EnrichedSignal) => Promise<void>;
+  onLoadMore: () => Promise<void>;
   onGoRegister: (portalId?: string) => void;
   onOpenEmergency: () => void;
   onGoPortals: () => void;
@@ -64,10 +68,12 @@ function formatRelativeTime(iso: string): string {
 
 export const SignalBoard: React.FC<SignalBoardProps> = ({
   items,
+  pagination,
   summary,
   emptyStateMessage,
   dataNotice,
   loading,
+  loadingMore,
   portals,
   municipalities,
   exportCsvUrl,
@@ -79,6 +85,7 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
   onSelectSignal,
   onQuickConfirm,
   onQuickNormalize,
+  onLoadMore,
   onGoRegister,
   onOpenEmergency,
   onGoPortals
@@ -280,7 +287,9 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
 
           {hasActiveFilters && (
             <div className="active-filter-bar">
-              <span>Mostrando {items.length} publicação(ões) no filtro atual.</span>
+              <span>
+                Mostrando {items.length} de {pagination?.total ?? items.length} publicação(ões) no filtro atual.
+              </span>
               <button
                 id="btn-clear-filters-top"
                 type="button"
@@ -318,167 +327,186 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
               </div>
             </div>
           ) : (
-            <section className="feed-stream" aria-label="Timeline comunitária">
-              {items.map((signal) => {
-                const postMeta = signal.isStaleAlert
-                  ? { label: `🕒 Alerta anterior (${signal.sla.daysOpen}d)`, badgeClass: 'post-pill-stale' }
-                  : POST_TYPE_META[signal.postType] || POST_TYPE_META.COBRANCA_BAIRRO;
-                const verifMeta = VERIFICATION_META[signal.verificationStatus] || VERIFICATION_META.RELATO_INICIAL;
-                const alreadyConfirmed = Boolean(confirmedIds[signal.id]);
-                const alreadyNormalized = Boolean(normalizedIds[signal.id]);
+            <>
+              <section className="feed-stream" aria-label="Timeline comunitária">
+                {items.map((signal) => {
+                  const postMeta = signal.isStaleAlert
+                    ? { label: `🕒 Alerta anterior (${signal.sla.daysOpen}d)`, badgeClass: 'post-pill-stale' }
+                    : POST_TYPE_META[signal.postType] || POST_TYPE_META.COBRANCA_BAIRRO;
+                  const verifMeta = VERIFICATION_META[signal.verificationStatus] || VERIFICATION_META.RELATO_INICIAL;
+                  const alreadyConfirmed = Boolean(confirmedIds[signal.id]);
+                  const alreadyNormalized = Boolean(normalizedIds[signal.id]);
+                  const voicesCount = signal.voicesCount ?? signal.corroborations.length;
 
-                const reminderClass =
-                  signal.sla.reminderStatus === 'RESOLVIDO'
-                    ? 'reminder-resolved'
-                    : signal.sla.isInformationalOnly && signal.protocolTracking.confirmedStage === 0
-                      ? 'reminder-info'
-                      : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
-                        ? 'reminder-urgent'
-                        : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
-                          ? 'reminder-waiting'
-                          : 'reminder-none';
+                  const reminderClass =
+                    signal.sla.reminderStatus === 'RESOLVIDO'
+                      ? 'reminder-resolved'
+                      : signal.sla.isInformationalOnly && signal.protocolTracking.confirmedStage === 0
+                        ? 'reminder-info'
+                        : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
+                          ? 'reminder-urgent'
+                          : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
+                            ? 'reminder-waiting'
+                            : 'reminder-none';
 
-                return (
-                  <article key={signal.id} className="feed-card">
-                    <header className="feed-card-top">
-                      <button
-                        type="button"
-                        className="feed-portal-btn"
-                        onClick={() => onChangeFilter({ portalId: signal.portal.id })}
-                        title={`Filtrar pelo canal ${signal.portal.name}`}
+                  return (
+                    <article key={signal.id} className="feed-card">
+                      <header className="feed-card-top">
+                        <button
+                          type="button"
+                          className="feed-portal-btn"
+                          onClick={() => onChangeFilter({ portalId: signal.portal.id })}
+                          title={`Filtrar pelo canal ${signal.portal.name}`}
+                        >
+                          <span className="portal-avatar sm" style={{ background: signal.portal.accentColor }}>
+                            {signal.portal.badgeInitials}
+                          </span>
+                          <span className="feed-portal-info">
+                            <strong>{signal.portal.name}</strong>
+                            <small>
+                              {signal.zone} · {signal.municipalityName}/{signal.uf} · {formatRelativeTime(signal.createdAt)}
+                            </small>
+                          </span>
+                        </button>
+
+                        <div className="badge-row">
+                          <span className={`post-pill ${postMeta.badgeClass}`}>{postMeta.label}</span>
+                          {signal.status !== 'RESOLVIDO' && (
+                            <span className={`verif-pill ${verifMeta.badgeClass}`}>{verifMeta.label}</span>
+                          )}
+                          {signal.isSyntheticDemo && <span className="badge badge-demo">DEMO</span>}
+                        </div>
+                      </header>
+
+                      <div
+                        className="feed-card-body"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onSelectSignal(signal.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') onSelectSignal(signal.id);
+                        }}
                       >
-                        <span className="portal-avatar sm" style={{ background: signal.portal.accentColor }}>
-                          {signal.portal.badgeInitials}
-                        </span>
-                        <span className="feed-portal-info">
-                          <strong>{signal.portal.name}</strong>
-                          <small>
-                            {signal.zone} · {signal.municipalityName}/{signal.uf} · {formatRelativeTime(signal.createdAt)}
-                          </small>
-                        </span>
-                      </button>
+                        <h2 className="feed-headline">{signal.headline}</h2>
+                        <p className="feed-desc">{signal.description}</p>
 
-                      <div className="badge-row">
-                        <span className={`post-pill ${postMeta.badgeClass}`}>{postMeta.label}</span>
-                        {signal.status !== 'RESOLVIDO' && (
-                          <span className={`verif-pill ${verifMeta.badgeClass}`}>{verifMeta.label}</span>
-                        )}
-                        {signal.isSyntheticDemo && <span className="badge badge-demo">DEMO</span>}
-                      </div>
-                    </header>
-
-                    <div
-                      className="feed-card-body"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => onSelectSignal(signal.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') onSelectSignal(signal.id);
-                      }}
-                    >
-                      <h2 className="feed-headline">{signal.headline}</h2>
-                      <p className="feed-desc">{signal.description}</p>
-
-                      {signal.status === 'RESOLVIDO' && signal.resolutionEvidence?.dataUrl ? (
-                        <img
-                          src={signal.resolutionEvidence.dataUrl}
-                          alt={signal.resolutionEvidence.caption}
-                          className="feed-photo"
-                        />
-                      ) : (
-                        signal.evidence?.type === 'IMAGEM_AMBIENTE' &&
-                        signal.evidence.dataUrl && (
+                        {signal.status === 'RESOLVIDO' && signal.resolutionEvidence?.dataUrl ? (
                           <img
-                            src={signal.evidence.dataUrl}
-                            alt={signal.evidence.caption}
+                            src={signal.resolutionEvidence.dataUrl}
+                            alt={signal.resolutionEvidence.caption}
                             className="feed-photo"
                           />
-                        )
-                      )}
-                    </div>
-
-                    {/* Honest 1-line Reminder / Portal Notice Strip */}
-                    <div className={`reminder-strip ${reminderClass}`}>
-                      <span>
-                        {signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
-                          ? '⏰ '
-                          : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
-                            ? '⏳ '
-                            : signal.sla.reminderStatus === 'RESOLVIDO'
-                              ? '✅ '
-                              : signal.sla.isInformationalOnly
-                                ? '📰 '
-                                : '📌 '}
-                        {signal.sla.reminderHeadline}
-                        {signal.protocolTracking.externalProtocolCode && (
-                          <>
-                            {' '}
-                            · <strong className="mono">Protocolo: {signal.protocolTracking.externalProtocolCode}</strong>
-                          </>
+                        ) : (
+                          signal.evidence?.type === 'IMAGEM_AMBIENTE' &&
+                          signal.evidence.dataUrl && (
+                            <img
+                              src={signal.evidence.dataUrl}
+                              alt={signal.evidence.caption}
+                              className="feed-photo"
+                            />
+                          )
                         )}
-                      </span>
-                    </div>
+                      </div>
 
-                    <footer className="feed-card-actions">
-                      {signal.status !== 'RESOLVIDO' ? (
-                        <>
-                          <button
-                            id={`btn-quick-confirm-${signal.id}`}
-                            type="button"
-                            className={`feed-action-btn ${alreadyConfirmed ? 'confirmed' : ''}`}
-                            onClick={() => void handleConfirmClick(signal)}
-                            disabled={alreadyConfirmed || confirmingId === signal.id}
-                          >
-                            {confirmingId === signal.id
-                              ? '...'
-                              : alreadyConfirmed
-                                ? `✓ Confirmado (${signal.corroborationCount})`
-                                : `👍 Ainda está (${signal.corroborationCount})`}
-                          </button>
-
-                          <button
-                            id={`btn-quick-normalize-${signal.id}`}
-                            type="button"
-                            className={`feed-action-btn ${alreadyNormalized ? 'normalized' : ''}`}
-                            onClick={() => void handleNormalizeClick(signal)}
-                            disabled={alreadyNormalized || normalizingId === signal.id}
-                            title="Sinalizar que a situação já normalizou ou contestar possível boato"
-                          >
-                            {normalizingId === signal.id
-                              ? '...'
-                              : alreadyNormalized
-                                ? `✓ Sinalizado (${signal.normalizationsCount})`
-                                : `✅ Normalizou (${signal.normalizationsCount})`}
-                          </button>
-                        </>
-                      ) : (
-                        <span className="feed-action-static">
-                          🎉 {signal.corroborationCount} morador(es) apoiaram esta conquista
+                      {/* Honest 1-line Reminder / Portal Notice Strip */}
+                      <div className={`reminder-strip ${reminderClass}`}>
+                        <span>
+                          {signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
+                            ? '⏰ '
+                            : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
+                              ? '⏳ '
+                              : signal.sla.reminderStatus === 'RESOLVIDO'
+                                ? '✅ '
+                                : signal.sla.isInformationalOnly
+                                  ? '📰 '
+                                  : '📌 '}
+                          {signal.sla.reminderHeadline}
+                          {signal.protocolTracking.externalProtocolCode && (
+                            <>
+                              {' '}
+                              · <strong className="mono">Protocolo: {signal.protocolTracking.externalProtocolCode}</strong>
+                            </>
+                          )}
                         </span>
-                      )}
+                      </div>
 
-                      <button
-                        id={`btn-open-signal-${signal.id}`}
-                        type="button"
-                        className="feed-action-btn primary-tint"
-                        onClick={() => onSelectSignal(signal.id)}
-                      >
-                        💬 Vozes ({signal.corroborations.length}) · Cobrar
-                      </button>
+                      <footer className="feed-card-actions">
+                        {signal.status !== 'RESOLVIDO' ? (
+                          <>
+                            <button
+                              id={`btn-quick-confirm-${signal.id}`}
+                              type="button"
+                              className={`feed-action-btn ${alreadyConfirmed ? 'confirmed' : ''}`}
+                              onClick={() => void handleConfirmClick(signal)}
+                              disabled={alreadyConfirmed || confirmingId === signal.id}
+                            >
+                              {confirmingId === signal.id
+                                ? '...'
+                                : alreadyConfirmed
+                                  ? `✓ Confirmado (${signal.corroborationCount})`
+                                  : `👍 Ainda está (${signal.corroborationCount})`}
+                            </button>
 
-                      <a
-                        href={buildWhatsappHref(signal)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="feed-action-btn whatsapp-tint"
-                      >
-                        WhatsApp ↗
-                      </a>
-                    </footer>
-                  </article>
-                );
-              })}
-            </section>
+                            <button
+                              id={`btn-quick-normalize-${signal.id}`}
+                              type="button"
+                              className={`feed-action-btn ${alreadyNormalized ? 'normalized' : ''}`}
+                              onClick={() => void handleNormalizeClick(signal)}
+                              disabled={alreadyNormalized || normalizingId === signal.id}
+                              title="Sinalizar que a situação já normalizou ou contestar possível boato"
+                            >
+                              {normalizingId === signal.id
+                                ? '...'
+                                : alreadyNormalized
+                                  ? `✓ Sinalizado (${signal.normalizationsCount})`
+                                  : `✅ Normalizou (${signal.normalizationsCount})`}
+                            </button>
+                          </>
+                        ) : (
+                          <span className="feed-action-static">
+                            🎉 {signal.corroborationCount} morador(es) apoiaram esta conquista
+                          </span>
+                        )}
+
+                        <button
+                          id={`btn-open-signal-${signal.id}`}
+                          type="button"
+                          className="feed-action-btn primary-tint"
+                          onClick={() => onSelectSignal(signal.id)}
+                        >
+                          💬 Vozes ({voicesCount}) · Cobrar
+                        </button>
+
+                        <a
+                          href={buildWhatsappHref(signal)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="feed-action-btn whatsapp-tint"
+                        >
+                          WhatsApp ↗
+                        </a>
+                      </footer>
+                    </article>
+                  );
+                })}
+              </section>
+
+              {pagination?.hasMore && (
+                <div className="feed-load-more-wrap">
+                  <button
+                    id="btn-load-more"
+                    type="button"
+                    className="btn btn-tonal"
+                    onClick={() => void onLoadMore()}
+                    disabled={loadingMore}
+                  >
+                    {loadingMore
+                      ? 'Carregando mais publicações...'
+                      : `Carregar mais publicações (${items.length} de ${pagination.total})`}
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           {dataNotice && (
