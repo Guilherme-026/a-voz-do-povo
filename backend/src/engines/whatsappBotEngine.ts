@@ -179,12 +179,34 @@ function detectPostType(category: SignalCategory, normText: string): PostType {
   return 'COBRANCA_BAIRRO';
 }
 
+const EXTRA_MUNICIPALITIES: Array<{ pattern: RegExp; name: string; uf: string; hasMunicipalGuard: boolean }> = [
+  { pattern: /\bpoa\b/i, name: 'Poá', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bferraz(?:\s+de\s+vasconcelos)?\b/i, name: 'Ferraz de Vasconcelos', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bsuzano\b/i, name: 'Suzano', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bmogi(?:\s+das\s+cruzes)?\b/i, name: 'Mogi das Cruzes', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bitaquaquecetuba\b/i, name: 'Itaquaquecetuba', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bbarueri\b/i, name: 'Barueri', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bcarapicuiba\b/i, name: 'Carapicuíba', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\btaboao(?:\s+da\s+serra)?\b/i, name: 'Taboão da Serra', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bcotia\b/i, name: 'Cotia', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bsantos\b/i, name: 'Santos', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bsorocaba\b/i, name: 'Sorocaba', uf: 'SP', hasMunicipalGuard: true },
+  { pattern: /\bniteroi\b/i, name: 'Niterói', uf: 'RJ', hasMunicipalGuard: true },
+  { pattern: /\bduque\s+de\s+caxias\b/i, name: 'Duque de Caxias', uf: 'RJ', hasMunicipalGuard: true },
+  { pattern: /\bnova\s+iguacu\b/i, name: 'Nova Iguaçu', uf: 'RJ', hasMunicipalGuard: false },
+  { pattern: /\bsao\s+goncalo\b/i, name: 'São Gonçalo', uf: 'RJ', hasMunicipalGuard: true }
+];
+
 function detectMunicipalityAndZone(
   rawText: string,
   normText: string,
   municipalities: MunicipalityCatalogItem[],
   preferredIbgeCode?: string
-): { municipality: MunicipalityCatalogItem; zone: string } {
+): {
+  municipality: MunicipalityCatalogItem | null;
+  customMunicipality?: { name: string; uf: string; hasMunicipalGuard?: boolean };
+  zone: string;
+} {
   // 1. Check exact zone matches across catalog municipalities first (most specific)
   for (const mun of municipalities) {
     for (const zone of mun.zones) {
@@ -198,28 +220,61 @@ function detectMunicipalityAndZone(
     }
   }
 
-  // 2. Check municipality names directly
+  // 2. Check catalog municipality names directly
   for (const mun of municipalities) {
     const normName = normalize(mun.name);
     if (normName.length >= 4 && normText.includes(normName)) {
-      const extractedZone = extractFallbackZone(rawText) || mun.zones[0] || 'Região Central / Bairro';
+      const extractedZone = extractFallbackZone(rawText, mun.name) || mun.zones[0] || 'Região Central / Bairro';
       return { municipality: mun, zone: extractedZone };
     }
   }
 
-  // 3. Fallback to preferred IBGE or São Paulo pilot
+  // 3. Check common extra municipalities (uses 5,570-city dynamic fallback)
+  for (const extra of EXTRA_MUNICIPALITIES) {
+    if (extra.pattern.test(normText)) {
+      const extractedZone = extractFallbackZone(rawText, extra.name) || `Região Central — ${extra.name}`;
+      return {
+        municipality: null,
+        customMunicipality: {
+          name: extra.name,
+          uf: extra.uf,
+          hasMunicipalGuard: extra.hasMunicipalGuard
+        },
+        zone: extractedZone
+      };
+    }
+  }
+
+  // 4. Fallback to preferred IBGE or São Paulo pilot
   const fallbackMun =
     (preferredIbgeCode ? municipalities.find((m) => m.ibgeCode === preferredIbgeCode) : undefined) ||
     municipalities.find((m) => m.ibgeCode === '3550308') ||
     municipalities[0];
 
-  const extractedZone = extractFallbackZone(rawText) || fallbackMun.zones[0] || 'Bairro informado no WhatsApp';
+  const extractedZone = extractFallbackZone(rawText, fallbackMun.name) || fallbackMun.zones[0] || 'Bairro informado no WhatsApp';
   return { municipality: fallbackMun, zone: extractedZone };
 }
 
-function extractFallbackZone(rawText: string): string | null {
+function extractFallbackZone(rawText: string, cityNameToStrip?: string): string | null {
+  // Direct Brazilian neighborhood prefix (e.g., "Cidade Kemel", "Jardim Ângela", "Vila Ré", "Parque Novo Mundo")
+  const namedBairro = rawText.match(
+    /\b((?:Cidade|Jardim|Jd\.|Vila|Parque|Pq\.|Conjunto|Bairro)\s+[A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+){0,2})/i
+  );
+  if (namedBairro && namedBairro[1]) {
+    let candidate = namedBairro[1].trim();
+    if (cityNameToStrip) {
+      const escapedCity = cityNameToStrip.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const stripped = candidate.replace(new RegExp(`\\s+${escapedCity}(?=\\s|$).*$`, 'i'), '').trim();
+      if (stripped.length >= 4) candidate = stripped;
+    }
+    candidate = candidate
+      .replace(/\s+(?:hor[aá]rio|sem|com|est[aá]|t[aá]|noite|manh[aã]|tarde|madrugada|faz|h[aá]|onde)\b.*$/i, '')
+      .trim();
+    if (candidate.length >= 4 && candidate.length <= 45) return candidate;
+  }
+
   const match = rawText.match(
-    /\b(?:no bairro|bairro|em|na regiao de|na vila|no jardim|no parque)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s]{2,32}?)(?=[,.;!?]|\b(?:ta|esta|sem|com|ha|faz|tem|esta|todo|toda|onde)\b|$)/i
+    /\b(?:no bairro|bairro|em|na regiao de|na vila|no jardim|no parque)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s]{2,32}?)(?=[,.;!?]|\b(?:ta|esta|sem|com|ha|faz|tem|todo|toda|onde|horario)\b|$)/i
   );
   if (!match || !match[1]) return null;
   const candidate = match[1].trim();
@@ -340,14 +395,17 @@ export function buildSignalDraftFromWhatsApp(
   const { category, label: categoryLabel } = detectCategory(normText);
   const shift = detectShift(normText);
   const postType = detectPostType(category, normText);
-  const { municipality, zone } = detectMunicipalityAndZone(
+  const { municipality, customMunicipality, zone } = detectMunicipalityAndZone(
     cleanText,
     normText,
     municipalities,
     inbound.preferredIbgeCode
   );
+  const resolvedIbge = municipality?.ibgeCode ?? 'CUSTOM';
+  const resolvedName = municipality?.name ?? customMunicipality?.name ?? 'Município informado';
+  const resolvedUf = municipality?.uf ?? customMunicipality?.uf ?? 'BR';
   const portalId =
-    inbound.preferredPortalId || inferPortalForLegacySignal(municipality.ibgeCode, zone, category);
+    inbound.preferredPortalId || inferPortalForLegacySignal(resolvedIbge, zone, category);
   const locationReference = buildLocationReference(cleanText, zone, category);
   const headline = buildHeadline(categoryLabel, zone, cleanText);
 
@@ -367,7 +425,8 @@ export function buildSignalDraftFromWhatsApp(
     postType,
     authorRole: 'SEGUIDOR_ANONIMO',
     headline,
-    ibgeCode: municipality.ibgeCode,
+    ibgeCode: municipality ? municipality.ibgeCode : undefined,
+    customMunicipality: !municipality ? customMunicipality : undefined,
     zone,
     locationReference,
     category,
@@ -388,9 +447,9 @@ export function buildSignalDraftFromWhatsApp(
 
   return {
     draft: {
-      ibgeCode: municipality.ibgeCode,
-      municipalityName: municipality.name,
-      uf: municipality.uf,
+      ibgeCode: resolvedIbge,
+      municipalityName: resolvedName,
+      uf: resolvedUf,
       zone,
       locationReference,
       category,

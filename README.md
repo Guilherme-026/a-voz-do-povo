@@ -133,6 +133,7 @@ Nenhuma credencial real é incluída no repositório. Utilize os arquivos `.env.
   - `DATA_STORE_MODE` — modo de persistência (`memory` para testes/execução local offline ou `firestore` em produção no Cloud Run).
   - `GOOGLE_CLOUD_PROJECT` — ID do projeto Google Cloud (usando Application Default Credentials do ambiente, sem chaves no código).
   - `FIRESTORE_DATABASE_ID` — nome do banco Firestore Enterprise (padrão `a-voz-do-povo-db`).
+  - `WHATSAPP_VERIFY_TOKEN` — token de verificação de challenge do webhook Meta WhatsApp Cloud API (`GET /api/webhooks/whatsapp`; valor fictício demonstrativo no `.env.example`).
 - **Front-end ([`frontend/.env.example`](frontend/.env.example)):**
   - `VITE_API_BASE_URL` — URL base da API Back-end publicada no Google Cloud Run.
 
@@ -142,6 +143,7 @@ Nenhuma credencial real é incluída no repositório. Utilize os arquivos `.env.
 README.md
 docs/
   perguntas-projeto.md              # Quatro respostas obrigatórias, pitch e bibliografia
+  roadmap-escala.md                 # Plano versionado de escalonamento (v2.4, v3.0 e v4.0)
   imagens/
     diagrama-a-voz-do-povo.png      # Diagrama de fluxo e proposta de valor
     tela-timeline-claro.png         # Print real — Material Design 3 (Abrigo Cívico)
@@ -156,23 +158,26 @@ frontend/                           # PWA React + TypeScript + Material Design 3
 
 ## Documentação complementar
 
-Consulte o documento de [entendimento do projeto](docs/perguntas-projeto.md), com as respostas às quatro perguntas obrigatórias (motivação, impacto social, funcionamento e pitch), além da bibliografia completa (`B1`–`B11`) que fundamenta o problema e a solução.
+- [Entendimento do projeto (`docs/perguntas-projeto.md`)](docs/perguntas-projeto.md): respostas às quatro perguntas obrigatórias (motivação, impacto social, funcionamento e pitch) e bibliografia completa (`B1`–`B11`).
+- [Roadmap de escalonamento (`docs/roadmap-escala.md`)](docs/roadmap-escala.md): plano detalhado de evolução territorial, institucional e técnica para as próximas versões (`v2.4`, `v3.0` e `v4.0`).
 
 ## Limitações e roadmap de escala
 
 ### Limitações atuais do MVP
 - Os sinais comunitários pré-carregados e os portais de exemplo são **dados sintéticos** (`DEMO`) criados para demonstrar o fluxo completo sem expor ocorrências ou pessoas reais.
 - O armazenamento de evidências visuais leves higienizadas usa o próprio Firestore dentro do Starter Tier gratuito, sem pipeline de visão computacional para desfoque automático (*auto-blur*) de rostos/placas.
+- O Bot **Zap do Bairro** roda com simulador web interativo e webhook já pronto no padrão oficial da Meta, sem chip/número WhatsApp Business pago ativo nesta versão.
 - O sistema não se integra diretamente aos bancos internos de prefeituras ou polícias (que não são abertos ao público), atuando de forma honesta como **central comunitária + guia/lembrete real de protocolo**.
 - Os indicadores oficiais agregados servem como contexto territorial e não permitem atribuir causalidade isolada a uma ação individual.
 
-### Roadmap de escala (3 fases)
-- **Fase 1 — Operação comunitária (curto prazo):** migração de mídias para Object Storage + CDN (com *auto-blur* automático de rostos e placas), índices compostos no Firestore para filtros nativos em escala de milhares de registros e validação em campo com associações de bairro e CONSEGs.
-- **Fase 2 — Integração oficial com portais parceiros (médio prazo):** ponte via **Meta / Instagram Graph API e Webhooks** para que portais comunitários parceiros autorizados sincronizem automaticamente publicações de utilidade pública na timeline, passando pelo mesmo `PII Guardrail` e motor `De/Para`.
-- **Fase 3 — Ecossistema cívico nacional (longo prazo):** mapa geoespacial por região/bairro (sem expor endereços residenciais), expansão da curadoria de links diretos de Ouvidorias/CONSEGs para todos os 5.570 municípios brasileiros e API aberta de leitura para observatórios de segurança, jornalismo de dados e pesquisa acadêmica.
+### Escalonamento para próximas versões *(detalhado em [`docs/roadmap-escala.md`](docs/roadmap-escala.md))*
+- **`v2.4` — Escala Operacional (30 dias):** paginação por cursor e índices compostos no Firestore, contadores agregados server-side por portal, migração de fotos para Object Storage + CDN com **desfoque automático (*auto-blur*)** de rostos/placas e sincronização dos **5.570 municípios via API do IBGE**.
+- **`v3.0` — Rede Viva de Portais Parceiros (60–90 dias):** ativação de número oficial na **Meta WhatsApp Cloud API** (reaproveitando o webhook `GET/POST /api/webhooks/whatsapp`) com transcrição automática de áudios reais (Whisper/STT) e ponte via **Instagram Graph API / Webhooks** para portais comunitários parceiros autorizados.
+- **`v4.0` — Ecossistema Cívico Nacional (6+ meses):** mapa territorial anônimo por células/clusters (*k-anonymity*, sem endereço residencial), **API pública aberta + webhooks de saída** para prefeituras/CONSEGs/MP/universidades e **kit *config-driven* de replicação municipal** sem reescrever o sistema.
 
 ## Materiais complementares
 
 - **Diagrama de fluxo e proposta de valor:** [diagrama-a-voz-do-povo.png](docs/imagens/diagrama-a-voz-do-povo.png)
 - **Interface Material Design 3 — Modo Claro:** [tela-timeline-claro.png](docs/imagens/tela-timeline-claro.png)
 - **Interface Material Design 3 — Modo Noturno:** [tela-timeline-noturno.png](docs/imagens/tela-timeline-noturno.png)
+- **Roadmap detalhado de escalonamento:** [roadmap-escala.md](docs/roadmap-escala.md)
