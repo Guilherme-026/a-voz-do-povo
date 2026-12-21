@@ -12,96 +12,98 @@ No Brasil, a Constituição Federal (Art. 144) define a segurança pública como
 
 Ao mesmo tempo, quem está fisicamente presente no território todos os dias é o Município — por meio de iluminação pública, zeladoria, escolas, transporte e, onde existe, a Guarda Municipal. Mesmo após o reconhecimento pelo STF da atuação comunitária das Guardas Municipais (Tema 656, conforme B4) e a recente promulgação da Emenda Constitucional nº 142/2026 (conforme B3), as Guardas continuam sem competência de investigação criminal (polícia judiciária), precisando repassar ocorrências à Polícia Civil estadual; além disso, cerca de 60% das Guardas Municipais não atuam em programas estruturados de prevenção (conforme B6) e apenas cerca de um quarto dos municípios brasileiros possui Guarda Municipal (conforme B5). É exatamente nessa passagem de bastão entre órgãos autônomos e sem integração efetiva que ocorre perda de dados e dispersão de responsabilidades.
 
-Por outro lado, a população **não é apática**: moradores já produzem informações hiperlocais e atualizadas todos os dias em redes sociais, vídeos curtos cobrando buracos e postes apagados e páginas informais de bairros e transporte público. Porém, essa energia morre na informalidade — sem padrão, sem filtro contra boatos e sem retorno institucional. Pesquisas mostram que a baixa confiança nas instituições e a fricção burocrática alimentam a subnotificação (conforme B9), enquanto a população raramente sabe como funciona a divisão de competências nem **quem e quando cobrar** quando um problema territorial permanece sem solução.
+Por outro lado, a população **não é apática**: moradores já produzem informações hiperlocais e atualizadas todos os dias em redes sociais, vídeos curtos cobrando buracos e postes apagados e **páginas informais de bairros, trens e ônibus** alimentadas pelos próprios seguidores. Porém, essa energia morre na informalidade — sem padrão, sem filtro contra boatos ou exposição de pessoas e sem continuidade institucional. Pesquisas mostram que a baixa confiança nas instituições e a fricção burocrática alimentam a subnotificação (conforme B9), enquanto a população raramente sabe como funciona a divisão de competências nem **quem e quando cobrar** quando um problema territorial permanece sem solução.
 
-O **A Voz do Povo** nasce dessa dor: dar estrutura técnica e visibilidade pública à voz do cidadão comum, conectando os micro-pontos críticos ignorados do território — onde a criminologia mostra que boa parte das ocorrências tende a se concentrar (conforme B11) — aos órgãos competentes e a uma régua transparente de cobrança cívica.
+O **A Voz do Povo** nasce dessa dor: criar uma **central comunitária para portais de bairro e moradores**, dando estrutura técnica, proteção contra dados pessoais/boatos e visibilidade pública aos micro-pontos críticos ignorados do território — onde a criminologia mostra que boa parte das ocorrências tende a se concentrar (conforme B11) — conectados aos órgãos competentes e a um **lembrete real e honesto de cobrança cívica**.
 
 ## 2. Qual o impacto social do seu projeto?
 
 **Resposta:**
 
 ### Públicos atendidos
-- **Moradores de regiões periféricas e usuários frequentes do espaço público e do transporte:** pessoas que convivem diariamente com pontos escuros, entornos escolares abandonados, pontos de ônibus ermos e ausência recorrente de patrulhamento preventivo, mas não encontram um canal seguro, simples e com retorno para se fazerem ouvir.
-- **Conselhos Comunitários de Segurança (CONSEGs), associações de bairro e coletivos locais:** grupos que precisam transformar queixas dispersas da comunidade em pautas priorizadas e embasadas para levar ao poder público.
-- **Gestores municipais, secretarias de zeladoria/iluminação e Guardas/Polícias Municipais:** agentes que precisam enxergar onde agir preventivamente no espaço urbano, evitando que investimentos sejam capturados apenas por regiões já favorecidas (conforme B8).
-- **Forças estaduais (PM e Polícia Civil) e órgãos de controle externo (Ouvidorias e Ministério Público):** instituições que se beneficiam de sinais territoriais estruturados, livres de ruído e sem dados pessoais sensíveis.
+- **Moradores de regiões periféricas e usuários frequentes do transporte público:** pessoas que convivem diariamente com pontos escuros, entornos escolares abandonados, pontos de ônibus ermos e alertas de via, mas não encontram um canal seguro, rápido e sem cadastro para se informar e cobrar providências.
+- **Portais comunitários de bairro, páginas locais de transporte, CONSEGs e associações de moradores:** coletivos que já recebem relatos diários dos seguidores e ganham uma timeline organizada para validar o que ainda está acontecendo, filtrar boatos e transformar reclamações dispersas em cobrança coletiva embasada.
+- **Gestores municipais, secretarias de zeladoria/iluminação e Guardas/Polícias Municipais:** agentes que precisam enxergar onde agir preventivamente no espaço urbano (inclusive via ranking *Bairros em foco* e dados abertos em CSV), evitando que investimentos sejam capturados apenas por regiões já favorecidas (conforme B8).
+- **Forças estaduais (PM e Polícia Civil), Ouvidorias, imprensa local e órgãos de controle externo (Ministério Público):** instituições que se beneficiam de sinais territoriais padronizados, verificados pela comunidade e livres de dados pessoais sensíveis.
 
 ### O que muda na vida dessas pessoas
 1. **Saída da invisibilidade periférica:** pequenos pontos críticos recorrentes ganham memória pública e peso coletivo, permitindo somar pequenas melhorias preventivas (como iluminação adequada em áreas de concentração noturna, medida associada por evidências empíricas à redução relevante de crimes noturnos ao ar livre quando bem priorizada — conforme B8).
-2. **Educação cívica prática (fim do "jogo de empurra"):** o cidadão descobre na hora se o problema compete à Prefeitura (iluminação, poda, zeladoria, guarda municipal) ou ao Estado (policiamento ostensivo, investigação), e qual é o próximo órgão a cobrar caso o prazo de resposta vença — inclusive com base na Lei de Acesso à Informação (conforme B10).
-3. **Participação sem medo de exposição:** o registro é anônimo por design, focado apenas no espaço público e protegido contra envio acidental de dados pessoais, reduzindo o medo de retaliação.
-4. **Reconstrução gradual da confiança pública:** ao tornar visíveis tanto os dias sem resposta quanto o **Placar de Pequenas Vitórias** resolvidas no município, o sistema substitui o "buraco negro" dos protocolos comuns por transparência ativa.
+2. **Educação cívica prática e transparente (fim do "jogo de empurra" e de prazos falsos):** o cidadão descobre na hora se o problema compete à Prefeitura (iluminação, poda, zeladoria, guarda municipal) ou ao Estado (policiamento ostensivo, investigação). Em vez de simular um encaminhamento que não aconteceu na vida real, o sistema mostra **honestamente** se já existe protocolo oficial aberto (inclusive exibindo o nº público do protocolo 156/Ouvidoria compartilhado por outro vizinho) e só aciona o lembrete do próximo órgão — Ouvidoria, CONSEG, Câmara ou Ministério Público / LAI (conforme B10) — após o prazo real vencer.
+3. **Participação sem medo de exposição e sem linchamento:** o registro é anônimo por design, focado apenas no espaço público e blindado no Back-End contra dados pessoais, placas de veículos, endereços residenciais exatos e acusações nominais contra pessoas.
+4. **Reconstrução gradual da confiança pública:** ao reunir alertas úteis no dia a dia, validação coletiva (*Ainda está* × *Normalizou*) e o **Placar de Conquistas (Pequenas Vitórias)** com opção de foto *Antes/Depois*, o sistema substitui o "buraco negro" dos protocolos comuns por transparência ativa.
 
 ### Escalabilidade (potencial de alcance e replicação)
 O projeto foi concebido desde o início para **não ficar restrito a uma única cidade**:
-- **Padrão nacional de dados:** o Back-End utiliza o **código IBGE de município**, a taxonomia de indicadores públicos agregados do **SINESP / MJSP** (conforme B10) e a matriz constitucional de competências (B1, B2, B3, B4), que se aplicam a todos os **5.570 municípios brasileiros**. O piloto é demonstrado com contexto de São Paulo, mas qualquer prefeitura, CONSEG ou comunidade local pode replicar o mesmo núcleo carregando seu recorte municipal e seus links oficiais de Ouvidoria.
-- **Arquitetura replicável via API aberta:** por estruturar os sinais em formato padronizado ("de/para"), o mesmo serviço pode alimentar painéis municipais, portais comunitários e relatórios de controle social sem precisar ser reconstruído do zero.
+- **Cobertura imediata dos 5.570 municípios brasileiros:** o Back-End utiliza o **código IBGE**, indicadores públicos agregados (FBSP / IBGE / MJSP, conforme B7 e B10) e a matriz constitucional de competências (B1, B2, B3, B4). Além de 14 municípios pré-configurados no catálogo, qualquer cidade do país pode ser registrada dinamicamente — ajustando o roteamento institucional automaticamente conforme o município possua ou não Guarda Municipal.
+- **Arquitetura pronta para crescer (v2.2):** API REST stateless com paginação real (`limit`/`offset`), eliminação de consultas N+1 na timeline, anti-spam anônimo persistente no banco de dados, exportação de Dados Abertos em CSV e interface PWA instalável no celular. Em evolução futura, a mesma base permite conectar portais comunitários parceiros via **Instagram Graph API / Webhooks** para ingestão automática de avisos públicos.
 
 ### Como verificar se o impacto está acontecendo
 O impacto esperado pode ser acompanhado por quatro indicadores objetivos (sem exigir adoção real durante o período do hackathon):
-1. **Qualidade do engajamento:** proporção de sinais que evoluem de relato isolado para ponto corroborado pela comunidade e com prova concreta higienizada.
-2. **Acerto no roteamento burocrático:** percentual de demandas direcionadas já na primeira tentativa ao órgão constitucionalmente competente (Município vs. Estado).
-3. **Efetividade da cobrança:** redução no tempo médio de resposta após visibilidade pública/escalonamento e crescimento no número acumulado de pontos resolvidos por município.
-4. **Acompanhamento territorial de médio prazo:** monitoramento dos indicadores públicos oficiais (SINESP/estaduais) no território ao longo dos trimestres seguintes, sempre respeitando a ressalva metodológica de que índices criminais sofrem influência de múltiplos fatores e não podem ser atribuídos a uma única intervenção isolada.
+1. **Qualidade da validação comunitária:** proporção de relatos que evoluem de *Relato inicial* para *Confirmado pela comunidade* (`Ainda está`) ou são filtrados rapidamente como *Normalizou / Contestado*, reduzindo boatos.
+2. **Acerto no roteamento burocrático:** percentual de cobranças direcionadas já na primeira tentativa ao órgão constitucionalmente competente (Município vs. Estado) com protocolo externo confirmado.
+3. **Efetividade da cobrança:** redução no tempo médio entre protocolo confirmado e resolução verificada por 2 moradores independentes, acompanhada pelo crescimento acumulado de *Conquistas do Bairro*.
+4. **Acompanhamento territorial de médio prazo:** monitoramento dos indicadores públicos oficiais (FBSP / SINESP / estaduais) no território ao longo dos trimestres seguintes, sempre respeitando a ressalva metodológica de que índices criminais sofrem influência de múltiplos fatores e não podem ser atribuídos a uma única intervenção isolada.
 
 ## 3. Como o seu projeto funciona?
 
 **Resposta:**
 
 ### Percurso principal (do início ao fim)
-1. **Escuta anônima com prova concreta opcional:** o cidadão seleciona município (IBGE), zona/bairro, categoria situacional (ex.: *iluminação pública deficiente*, *entorno escolar sem zeladoria*, *ponto de ônibus ermo*, *baixa frequência de ronda preventiva*) e turno crítico, podendo descrever brevemente o cenário urbano e anexar uma **foto do espaço público/infraestrutura** ou um **link de referência pública**.
-2. **Higienização e integridade no Back-End:**
-   - **PII Guardrail:** o servidor valida os campos de texto e bloqueia (`HTTP 422`) qualquer tentativa de envio de dados pessoais (como CPF, telefone ou e-mail), garantindo anonimato e conformidade.
-   - **Evidence Sanitizer:** quando há foto do ambiente, o back-end valida o arquivo, **remove automaticamente metadados EXIF** (coordenadas GPS e dados do aparelho) e gera um **hash SHA-256** registrado na trilha de auditoria para garantir a integridade da prova.
-3. **Motor de De/Para Institucional e Confiabilidade:**
-   - Traduz o relato informal para uma taxonomia técnica padronizada e identifica automaticamente o órgão responsável (**Município** ou **Estado**), apresentando a explicação legal em linguagem acessível.
-   - Agrupa sinais equivalentes na mesma região e calcula o nível de confiabilidade em camadas: `Sinal inicial` → `Corroborado pela comunidade` (via ação *"Também passo por isso"*) → `Cruzado com dado oficial` (comparação contextual com a base agregada do **SINESP/MJSP**).
-4. **Régua da Burocracia ("Quem e Quando Cobrar"):**
-   - Cada ponto percorre uma **máquina de estados auditável** (`Sinalizado` → `Consolidado` → `Competência mapeada` → `Prazo vencido` → `Pronto para escalonar` → `Ação registrada / Resolvido`) com contador de dias sem resposta.
-   - Quando o prazo de referência vence, o motor indica automaticamente o próximo nível de escalonamento (Ouvidoria → CONSEG → Câmara Municipal → Ministério Público / pedido via LAI — Lei 12.527/2011) com links oficiais reais e permite gerar um **Dossiê Técnico de Cobrança** estruturado.
-5. **Mural de Visibilidade:** exibe os pontos ativos do município, filtros por categoria/status/confiabilidade, dias sem resposta e o placar acumulado de pontos resolvidos.
+1. **Timeline de Portais de Bairro e Emergência visível:** ao abrir o app (no computador ou instalado como PWA no celular com barra inferior Material Design 3), o cidadão visualiza uma timeline limpa em **Modo Claro (*Abrigo Cívico*)** ou **Modo Noturno (*Foco Noturno*)**, filtrável por portal comunitário, cidade, tipo de publicação (*Alerta Agora*, *Transporte & Via*, *Cobrança*, *Aviso do Portal*, *Conquista*) e busca tolerante a acentos. Em qualquer tela, o botão **🚨 Emergência** oferece discagem imediata para **190 / 180 / 181 / 192 / 193 / 100** e link para Delegacia Eletrônica.
+2. **Escuta anônima com busca prévia de duplicidades e prova concreta:** antes de publicar, o sistema sugere pontos semelhantes abertos no mesmo bairro para somar forças em vez de fragmentar relatos. O morador ou portal pode anexar foto do espaço público ou link público HTTPS.
+3. **Blindagem Zero-PII, Anti-Linchamento e Higienização no Back-End:**
+   - **PII Guardrail (`HTTP 422`):** bloqueia CPF, e-mail, telefone, `@perfil`, placas veiculares (antigas e Mercosul, maiúsculas ou minúsculas), endereços com número residencial (`Rua/Av. X, 245`) e acusações nominais/linchamento (`ACUSACAO_PESSOAL`).
+   - **Evidence Sanitizer:** valida a imagem, **remove automaticamente metadados EXIF/GPS** no servidor e gera **hash SHA-256** auditável para comprovar a integridade da foto (tanto na abertura quanto na foto opcional de *Antes/Depois* na conquista).
+4. **Validação comunitária anti-boato e anti-alerta zumbi:**
+   - Outros moradores confirmam com um toque **`👍 Ainda está`** ou sinalizam **`✅ Normalizou / Contestar`** (inspiração Waze), atualizando o selo de verificação do post (inspiração Fogo Cruzado).
+   - Alertas de rua (`Alerta Agora`) com mais de **24 horas** recebem automaticamente o marcador de *Alerta anterior*, evitando alarmismo com ocorrências antigas.
+   - Um guarda anti-spam anônimo persistido no Firestore (`interaction_guards`, via hash unidirecional `SHA-256` sem armazenar IP) bloqueia flood (`HTTP 429`), e encerrar um ponto já confirmado pela comunidade como `RESOLVIDO` exige **2 confirmações independentes** (proteção anti-sabotagem).
+5. **Motor De/Para + Lembrete Real de Cobrança + Dossiê & Dados Abertos:**
+   - Classifica automaticamente a competência legal (**Município** vs. **Estado** vs. **Conjunta**) e gera texto simples pronto para colar no 156/Ouvidoria, link de compartilhamento no WhatsApp (`?ponto=ID`) e Dossiê imprimível em PDF.
+   - **Lembrete honesto:** o sistema nunca finge que o problema avançou automaticamente entre órgãos; o prazo de referência só começa a contar quando alguém confirma que abriu o protocolo real (passo a passo sequencial, com nº opcional do protocolo externo compartilhado).
+   - A barra lateral exibe o ranking **Bairros em foco** e permite baixar os registros filtrados em **CSV de Dados Abertos (UTF-8 BOM)**.
 
 ### Tecnologias e decisões arquiteturais
-- **Front-end em React + TypeScript (Vite), publicado na HostGator (Plano P):** escolhido pela rapidez de desenvolvimento, tipagem segura e compatibilidade total como build estático na hospedagem compartilhada da HostGator.
-- **Back-end em Node.js + TypeScript, publicado no Google Cloud Run com Firestore:** conforme orientação da organização do evento (permitindo hospedar o front-end na HostGator e o back-end externamente), o Cloud Run foi escolhido porque o Plano P compartilhado da HostGator não oferece suporte a Node.js — garantindo API REST tipada, escalável e estável durante o período de avaliação, com persistência leve no Firestore (Starter Tier) e tratamento explícito de erros/estados vazios (nunca apresentando indisponibilidade de consulta como valor zero).
+- **Front-end em React 19 + TypeScript (Vite) + Material Design 3 + PWA, pronto para HostGator (Plano P):** build estático leve com `.htaccess`, manifesto web (`manifest.webmanifest`), Service Worker *network-first*, tema claro/noturno sem *flash* de tela e paginação incremental (*"Carregar mais publicações"*).
+- **Back-end em Node.js 22 + TypeScript (Express + Zod), publicado no Google Cloud Run com Firestore Enterprise:** conforme orientação da organização do evento (permitindo hospedar o front-end na HostGator e o back-end externamente), o Cloud Run garante API REST escalável com regras *fail-closed* no Firestore (`firestore.rules` bloqueando acesso direto de clientes em todas as 5 coleções), eliminação de consultas N+1 (`voicesCount` desnormalizado na listagem), paginação `limit`/`offset`, 7/7 testes automatizados e tratamento explícito de erros e estados vazios.
 
 ### Origem e tratamento dos dados
-- **Dados públicos reais (sem dados pessoais):** recortes agregados de indicadores municipais de segurança pública do **SINESP / MJSP** (conforme B10) e referências reais de legislação e canais oficiais de Ouvidoria/CONSEG/MP.
-- **Dados sintéticos de demonstração:** os sinais territoriais pré-carregados (no piloto de São Paulo) e eventuais imagens ilustrativas são **fictícios**, criados programaticamente para demonstrar todos os estados do motor (incluindo prazo vencido, escalonamento, corroboração e pontos resolvidos) sem expor pessoas, endereços residenciais ou ocorrências reais. Todos aparecem claramente identificados como **`DADO SINTÉTICO (DEMO)`** na interface e na API.
+- **Dados públicos reais (sem dados pessoais):** recortes agregados de indicadores oficiais de segurança pública (**FBSP 2026 / IBGE / MJSP / FGV**, conforme B5–B10) e referências reais de legislação e canais oficiais de Ouvidoria/CONSEG/MP.
+- **Dados sintéticos de demonstração:** os sinais territoriais pré-carregados e os portais comunitários de demonstração são **fictícios**, criados programaticamente para validar todos os estados do motor (alerta antigo >24h, lembrete vencido, aviso informativo de portal, corroboração e conquista resolvida) sem expor pessoas, endereços residenciais ou ocorrências reais. Todos aparecem claramente identificados como **`DEMO` / `DADO_SINTETICO_DEMO`** na interface, na API e no CSV.
 
 ### O que está no escopo do MVP e limitações atuais
-- **No escopo do MVP:** fluxo completo de criação de sinal anônimo, PII Guardrail, higienização de evidência (remoção de EXIF + SHA-256), motor de De/Para institucional, corroboração comunitária, cruzamento contextual com dados oficiais agregados do SINESP, régua de SLA/escalonamento, trilha de auditoria e geração do Dossiê de Cobrança.
-- **Limitações atuais:** piloto focado nos canais oficiais de São Paulo (com base pronta para expansão nacional), dados comunitários sintéticos para demonstração, ausência de moderação automática por visão computacional para desfoque de rostos/placas (substituída no MVP por orientação explícita + confirmação obrigatória + remoção de EXIF) e ausência de integração direta por protocolo oficial com sistemas privados de prefeituras/polícias.
+- **No escopo do MVP (`v2.2`):** central de portais de bairro, timeline M3 Claro/Noturno + PWA + barra mobile, cobertura nacional dos 5.570 municípios, PII Guardrail endurecido + anti-linchamento, remoção de EXIF + SHA-256 (incluindo foto Antes/Depois), validação *Ainda está × Normalizou*, anti-alerta zumbi (>24h), anti-spam persistente no Firestore, anti-sabotagem 2/2, lembrete real baseado em protocolo confirmado, dossiê/texto pronto/WhatsApp, exportação CSV de dados abertos, paginação sem N+1 e modal de emergência `190/180/181`.
+- **Limitações atuais:** dados comunitários sintéticos para demonstração, ausência de visão computacional para desfoque automático (*auto-blur*) de rostos/placas em fotos, ausência de integração oficial direta com sistemas fechados de prefeituras/polícias e ausência de conexão ativa com contas reais do Instagram (prevista como etapa futura via Graph API / Webhooks para portais parceiros).
 
 ## 4. Faça o pitch do seu projeto
 
 **Resposta:**
 
-*(Pitch descritivo — inserir abaixo as capturas de tela reais em `docs/imagens/` após concluir a interface e o deploy, ou substituir pelo link de um vídeo de até 1 minuto e meio.)*
-
 ### O problema
-No Brasil, quem mora na periferia sente na pele uma desconexão diária: o Estado administra a linha de frente policial em territórios gigantes e muitas vezes só aparece depois que o crime aconteceu; o Município está perto do cidadão, mas atua separado e sem poder de investigação; e, na passagem de bastão entre órgãos autônomos, dados críticos se perdem (conforme B1, B5 e B6). Enquanto isso, a população já relata problemas de segurança e abandono urbano todos os dias nas redes sociais — mas esses relatos morrem na informalidade, sem validação e sem retorno. Sem entender a burocracia e sem saber **quem nem quando cobrar**, o cidadão perde a confiança na política pública.
+No Brasil, quem mora na periferia sente na pele uma desconexão diária: o Estado administra a linha de frente policial em territórios gigantes e muitas vezes só aparece depois que o crime aconteceu; o Município está perto do cidadão, mas atua separado e sem poder de investigação; e, na passagem de bastão entre órgãos autônomos, dados críticos se perdem (conforme B1, B5 e B6). Enquanto isso, a população já se informa e relata problemas todos os dias em páginas informais de bairro e transporte nas redes sociais — mas esses relatos morrem dispersos, misturados a boatos e sem retorno. Sem entender a burocracia e sem saber **quem nem quando cobrar**, o cidadão perde a confiança na política pública.
 
 ### A solução: **A Voz do Povo**
-O **A Voz do Povo** transforma a voz informal do cidadão em **dado territorial confiável, transparência e cobrança cívica estruturada**:
-- **O cidadão é ouvido sem medo:** registra em segundos um ponto crítico do seu bairro (iluminação, entorno escolar, ponto de ônibus ermo, ausência de ronda) com prova concreta opcional — sem nome, sem CPF e sem endereço residencial. Nosso Back-End bloqueia automaticamente dados pessoais (*PII Guardrail*), remove metadados EXIF das imagens e gera um selo de integridade **SHA-256**.
-- **A burocracia vira clareza (*De/Para*):** o sistema traduz o relato informal para a linguagem técnica dos órgãos públicos, aponta imediatamente se a responsabilidade é do **Município** ou do **Estado**, agrupa confirmações da comunidade (*"Também passo por isso"*) e cruza com indicadores públicos oficiais do **SINESP**.
-- **Cobrança com prazo e evidência:** se o órgão responsável não responde no prazo, o sistema mostra o próximo degrau oficial de cobrança (**Ouvidoria → CONSEG → Câmara → Ministério Público / LAI**) e gera um **Dossiê Técnico de Cobrança** pronto para protocolar.
+O **A Voz do Povo** transforma a energia das páginas de bairro e a voz do cidadão comum em **informação comunitária confiável, transparência e cobrança cívica real**:
+- **Útil no dia a dia e seguro sem cadastro:** funciona como uma central de portais de bairro e alertas (em **Material Design 3**, com **Modo Claro**, **Modo Noturno** e **PWA instalável no celular**), onde moradores validam em um toque se o problema **`👍 Ainda está`** ou **`✅ Normalizou`**, com botão de emergência `190/180/181` sempre à mão.
+- **Privacidade real e proteção contra abusos:** nosso Back-End bloqueia automaticamente dados pessoais, placas, endereços residenciais exatos e acusações nominais (`HTTP 422`), remove metadados EXIF/GPS das fotos, gera selo **SHA-256**, barra flood via hash anônimo persistente (`HTTP 429`) e exige dupla confirmação contra sabotagem em pontos resolvidos.
+- **Cobrança honesta com prazo e evidência:** o motor **De/Para** aponta imediatamente se a responsabilidade é do **Município** ou do **Estado** (para qualquer um dos 5.570 municípios brasileiros), entrega texto pronto para colar no 156/Ouvidoria, compartilha o nº público do protocolo entre vizinhos e ativa o **lembrete real** do próximo órgão (**Ouvidoria → CONSEG → Câmara → Ministério Público / LAI**) apenas quando o protocolo foi de fato confirmado — além de liberar **Dados Abertos em CSV** e o ranking **Bairros em foco**.
 
 ### Por que isso importa e como escala
-A criminologia mostra que grande parte das ocorrências se concentra em uma pequena fração de micro-lugares da cidade (conforme B11), e estudos da FGV comprovam que prevenção situacional bem direcionada reduz crimes quando há mapeamento integrado e transparência (conforme B8). Somando pequenas vitórias visíveis em pontos hoje ignorados, construímos segurança preventiva real e devolvemos confiança à população. Estruturado no padrão nacional **IBGE + SINESP**, o **A Voz do Povo** nasce validado no recorte de São Paulo, mas está pronto para escalar para os **5.570 municípios do Brasil**.
+A criminologia mostra que grande parte das ocorrências se concentra em uma pequena fração de micro-lugares da cidade (conforme B11), e estudos da FGV comprovam que prevenção situacional bem direcionada reduz crimes noturnos quando há mapeamento integrado e transparência (conforme B8). Somando **conquistas visíveis** em pontos hoje ignorados, devolvemos confiança à população. Construído no padrão nacional **IBGE + SINESP**, com arquitetura paginada sem N+1 e pronta para evoluir com integração de portais parceiros, o **A Voz do Povo** já nasce preparado para escalar para os **5.570 municípios do Brasil**.
 
 ### Visão visual da proposta e da entrega
 
 - **Diagrama de fluxo (Dor → Ações → Resultados esperados):**
 
 ![Diagrama de arquitetura e fluxo de valor do A Voz do Povo](imagens/diagrama-a-voz-do-povo.png)
-- **Mural de visibilidade e placar de pequenas vitórias:**
-  `![Mural territorial do A Voz do Povo](imagens/print-mural.png)` *(adicionar print real após concluir o MVP)*
-- **Registro anônimo, PII Guardrail e prova concreta higienizada:**
-  `![Formulário de sinalização anônima e validação de privacidade](imagens/print-registro-pii.png)` *(adicionar print real após concluir o MVP)*
-- **Régua "Quem e Quando Cobrar" e Dossiê de Cobrança:**
-  `![Detalhe do ponto com SLA de escalonamento e dossiê exportável](imagens/print-escalonamento-dossie.png)` *(adicionar print real após concluir o MVP)*
+
+- **Timeline comunitária, Portais de Bairro, Validação Waze e Bairros em foco (Material Design 3 — Modo Claro):**
+
+![Timeline do A Voz do Povo em Modo Claro — Abrigo Cívico](imagens/tela-timeline-claro.png)
+
+- **Conforto visual para uso noturno em deslocamentos e pontos de ônibus (Material Design 3 — Modo Noturno):**
+
+![Timeline do A Voz do Povo em Modo Noturno — Foco Noturno](imagens/tela-timeline-noturno.png)
 
 ## Bibliografia
 
@@ -166,7 +168,7 @@ A criminologia mostra que grande parte das ocorrências se concentra em uma pequ
 - **Link ou identificação da fonte:** https://publicacoes.forumseguranca.org.br/items/bb542342-3cf8-47a5-a51d-a0eb911914b9
 - **Data de acesso:** 18/12/2026
 - **Informação utilizada:** Panorama consolidado das estatísticas criminais e da transição da segurança pública no Brasil (dados de 2025), reforçando os desafios de gestão, integração de registros e políticas baseadas em evidências.
-- **Onde foi utilizada:** Contexto geral da pesquisa do problema e fundamentação do tema Segurança Pública.
+- **Onde foi utilizada:** Pergunta 2 (escalabilidade e indicadores), Pergunta 3 (origem dos dados oficiais) e contexto geral do tema Segurança Pública.
 
 ### B8 — Iluminação pública, segurança urbana e uso do espaço noturno (Policy Brief)
 
@@ -193,7 +195,7 @@ A criminologia mostra que grande parte das ocorrências se concentra em uma pequ
 - **Link ou identificação da fonte:** https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12527.htm e https://www.gov.br/mj/pt-br/assuntos/sua-seguranca/seguranca-publica/estatistica
 - **Data de acesso:** 18/12/2026
 - **Informação utilizada:** Base legal para pedidos formais de informação e prazos de resposta de órgãos públicos (LAI) e fonte oficial de estatísticas agregadas nacionais de segurança pública por município (SINESP), sem dados pessoais.
-- **Onde foi utilizada:** Pergunta 2 (impacto social e escalabilidade) e Pergunta 3 (régua de escalonamento e cruzamento com dados públicos oficiais).
+- **Onde foi utilizada:** Pergunta 2 (impacto social e escalabilidade) e Pergunta 3 (lembrete de cobrança e cruzamento com dados públicos oficiais).
 
 ### B11 — The Law of Crime Concentration and the Criminology of Place
 
