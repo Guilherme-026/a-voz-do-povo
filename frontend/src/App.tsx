@@ -17,6 +17,7 @@ import { SignalDetailView } from './components/SignalDetailView';
 import { OfficialDataGuide } from './components/OfficialDataGuide';
 import { PortalsDirectory } from './components/PortalsDirectory';
 import { EmergencyModal } from './components/EmergencyModal';
+import { WhatsAppBotModal } from './components/WhatsAppBotModal';
 
 type ActiveTab = 'board' | 'portals' | 'register' | 'official' | 'detail';
 
@@ -80,6 +81,7 @@ export const App: React.FC = () => {
     }
   });
   const [showEmergency, setShowEmergency] = useState(false);
+  const [showZapBot, setShowZapBot] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -456,6 +458,7 @@ export const App: React.FC = () => {
             onQuickNormalize={handleQuickNormalize}
             onLoadMore={handleLoadMore}
             onGoRegister={handleGoRegister}
+            onOpenZapBot={() => setShowZapBot(true)}
             onOpenEmergency={() => setShowEmergency(true)}
             onGoPortals={() => handleGoTab('portals')}
           />
@@ -593,6 +596,19 @@ export const App: React.FC = () => {
           <span className="mobile-nav-label">190</span>
         </button>
       </nav>
+
+      {showZapBot && (
+        <WhatsAppBotModal
+          preferredPortalId={filters.portalId || undefined}
+          preferredIbgeCode={filters.ibgeCode || undefined}
+          onClose={() => setShowZapBot(false)}
+          onPublished={() => {
+            void loadSignals();
+          }}
+          onOpenSignal={handleOpenSignal}
+          onOpenEmergency={() => setShowEmergency(true)}
+        />
+      )}
 
       {showEmergency && <EmergencyModal onClose={() => setShowEmergency(false)} />}
     </div>

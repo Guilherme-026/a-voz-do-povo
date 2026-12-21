@@ -118,7 +118,7 @@ export function createApiRouter(service: SignalService): Router {
   router.get('/', (_req, res) => {
     res.json({
       name: 'A Voz do Povo — Central Comunitária de Portais de Bairro e Lembrete Real de Cobrança',
-      version: '2.2.0',
+      version: '2.3.0',
       hackathon: 'Hackathon de Natal — Papo de Dev RJ 2026 (Segurança Pública)',
       disclaimer:
         'Projeto cívico demonstrativo sem coleta de dados pessoais. Não substitui canais oficiais de emergência (190 / 180 / 181).',
@@ -138,7 +138,9 @@ export function createApiRouter(service: SignalService): Router {
         'POST /api/signals/:id/protocol-checkin',
         'PATCH /api/signals/:id/status',
         'GET /api/signals/:id/dossier?format=json|markdown',
-        'GET /api/signals/:id/evidence/verify'
+        'GET /api/signals/:id/evidence/verify',
+        'GET /api/webhooks/whatsapp (Meta Cloud API challenge verification)',
+        'POST /api/webhooks/whatsapp (Meta Cloud API + Zap do Bairro simulator ingestion)'
       ]
     });
   });
@@ -150,7 +152,7 @@ export function createApiRouter(service: SignalService): Router {
       res.json({
         status: 'ok',
         service: 'a-voz-do-povo-api',
-        version: '2.2.0',
+        version: '2.3.0',
         storageMode: service.getStorageMode(),
         timestamp: new Date().toISOString(),
         privacyMode: 'ZERO_PII_GUARDRAIL_ACTIVE',
@@ -445,6 +447,37 @@ export function createApiRouter(service: SignalService): Router {
     asyncHandler(async (req, res) => {
       const verification = await service.verifyEvidence(String(req.params.id));
       res.json(verification);
+    })
+  );
+
+  // Meta WhatsApp Cloud API Webhook Challenge Verification
+  router.get('/webhooks/whatsapp', (req, res) => {
+    const mode = typeof req.query['hub.mode'] === 'string' ? req.query['hub.mode'] : '';
+    const token = typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : '';
+    const challenge = typeof req.query['hub.challenge'] === 'string' ? req.query['hub.challenge'] : '';
+    const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || 'avozdopovo_demo_verify_token';
+
+    if (mode === 'subscribe' && token === expectedToken && challenge) {
+      res.status(200).type('text/plain').send(challenge);
+      return;
+    }
+
+    res.status(403).json({
+      error: {
+        code: 'WEBHOOK_VERIFICATION_FAILED',
+        message: 'Verificação do webhook WhatsApp falhou. Confira hub.mode, hub.verify_token e hub.challenge.'
+      }
+    });
+  });
+
+  // Meta WhatsApp Cloud API + Built-in "Zap do Bairro" Simulator Ingestion
+  router.post(
+    '/webhooks/whatsapp',
+    asyncHandler(async (req, res) => {
+      const result = await service.ingestWhatsAppWebhook(req.body);
+      // HTTP 200 for Meta webhook compatibility (avoids infinite retries on PII rejection or emergency redirect)
+      const statusCode = result.outcome === 'PUBLISHED' ? 201 : 200;
+      res.status(statusCode).json(result);
     })
   );
 

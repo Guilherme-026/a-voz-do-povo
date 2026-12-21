@@ -37,6 +37,7 @@ interface SignalBoardProps {
   onQuickNormalize: (signal: EnrichedSignal) => Promise<void>;
   onLoadMore: () => Promise<void>;
   onGoRegister: (portalId?: string) => void;
+  onOpenZapBot: () => void;
   onOpenEmergency: () => void;
   onGoPortals: () => void;
 }
@@ -87,6 +88,7 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
   onQuickNormalize,
   onLoadMore,
   onGoRegister,
+  onOpenZapBot,
   onOpenEmergency,
   onGoPortals
 }) => {
@@ -190,14 +192,24 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
                   : 'Envie um alerta de rua, transporte ou aviso anônimo — sem cadastro e sem dados pessoais.'}
               </div>
             </div>
-            <button
-              id="hero-btn-register"
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => onGoRegister(filters.portalId || undefined)}
-            >
-              + Publicar na timeline
-            </button>
+            <div className="composer-prompt-actions">
+              <button
+                id="hero-btn-zap-bot"
+                type="button"
+                className="btn btn-tonal btn-sm"
+                onClick={onOpenZapBot}
+              >
+                💬 Mande no Zap
+              </button>
+              <button
+                id="hero-btn-register"
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onGoRegister(filters.portalId || undefined)}
+              >
+                + Publicar na timeline
+              </button>
+            </div>
           </div>
 
           <div className="feed-controls">
