@@ -139,6 +139,11 @@ export type ReminderStatus =
   | 'HORA_DE_COBRAR_PROXIMO'
   | 'RESOLVIDO';
 
+export type VerificationStatus =
+  | 'RELATO_INICIAL'
+  | 'CONFIRMADO_COMUNIDADE'
+  | 'CONTESTADO_NORMALIZADO';
+
 export interface CommunityPortal {
   id: string;
   name: string;
@@ -157,6 +162,7 @@ export interface ProtocolTracking {
   lastConfirmedAt: string | null;
   lastConfirmedChannel: string | null;
   lastConfirmedNote: string | null;
+  externalProtocolCode?: string | null;
 }
 
 export interface EscalationStep {
@@ -178,6 +184,7 @@ export interface SlaEvaluation {
   daysRemaining: number;
   isOverdue: boolean;
   overdueDays: number;
+  isInformationalOnly: boolean;
   confirmedStage: 0 | 1 | 2 | 3 | 4;
   reminderStatus: ReminderStatus;
   reminderHeadline: string;
@@ -196,7 +203,9 @@ export interface AuditLogEntry {
     | 'EVIDENCIA_HIGIENIZADA'
     | 'DE_PARA_CLASSIFICADO'
     | 'CORROBORACAO_COMUNITARIA'
+    | 'SITUACAO_NORMALIZADA'
     | 'PROTOCOLO_CONFIRMADO'
+    | 'RESOLUCAO_PROPOSTA'
     | 'STATUS_ATUALIZADO'
     | 'DOSSIE_GERADO';
   actorType: 'CIDADAO_ANONIMO' | 'PORTAL_COMUNITARIO' | 'MOTOR_SISTEMA' | 'REVISAO_DEMO';
@@ -232,12 +241,15 @@ export interface TerritorialSignal {
   status: SignalStatus;
   protocolTracking?: ProtocolTracking;
   corroborationCount: number;
+  normalizationsCount?: number;
+  resolutionConfirmations?: number;
   isSyntheticDemo: boolean;
   syntheticOriginNote: string | null;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
   resolutionSummary: string | null;
+  resolutionEvidence?: SanitizedEvidence | null;
   dePara: DeParaClassification;
   evidence: SanitizedEvidence | null;
   auditLog: AuditLogEntry[];
@@ -248,6 +260,11 @@ export interface EnrichedSignal extends TerritorialSignal {
   postType: PostType;
   authorRole: AuthorRole;
   headline: string;
+  isStaleAlert: boolean;
+  verificationStatus: VerificationStatus;
+  normalizationsCount: number;
+  resolutionConfirmations: number;
+  resolutionEvidence: SanitizedEvidence | null;
   protocolTracking: ProtocolTracking;
   reliability: ReliabilityBreakdown;
   sla: SlaEvaluation;
@@ -257,7 +274,15 @@ export interface EnrichedSignal extends TerritorialSignal {
 
 export interface PiiViolation {
   field: string;
-  type: 'CPF' | 'EMAIL' | 'TELEFONE' | 'RG' | 'PLACA_VEICULO' | 'PERFIL_SOCIAL' | 'ENDERECO_RESIDENCIAL';
+  type:
+    | 'CPF'
+    | 'EMAIL'
+    | 'TELEFONE'
+    | 'RG'
+    | 'PLACA_VEICULO'
+    | 'PERFIL_SOCIAL'
+    | 'ENDERECO_RESIDENCIAL'
+    | 'ACUSACAO_PESSOAL';
   message: string;
 }
 
@@ -291,15 +316,36 @@ export interface CorroborateSignalInput {
   contextNote?: string;
 }
 
+export interface NormalizeSignalInput {
+  reason: 'JA_NORMALIZOU' | 'POSSIVEL_BOATO';
+  note?: string;
+}
+
 export interface ProtocolCheckinInput {
   stage: 1 | 2 | 3 | 4;
   channelName?: string;
+  externalProtocolCode?: string;
   note: string;
 }
 
 export interface UpdateStatusInput {
   newStatus: SignalStatus;
   publicNote: string;
+  afterEvidence?: {
+    type: EvidenceType;
+    base64DataUrl?: string;
+    publicUrl?: string;
+    caption: string;
+    impersonalConfirmation: boolean;
+  };
+}
+
+export interface ZoneRankingItem {
+  zone: string;
+  municipalityName: string;
+  uf: string;
+  activeCount: number;
+  resolvedCount: number;
 }
 
 export interface DashboardSummary {
@@ -314,4 +360,5 @@ export interface DashboardSummary {
   syntheticDemoCount: number;
   bySphere: Record<GovernmentSphere, number>;
   byCategory: Record<string, number>;
+  topZones: ZoneRankingItem[];
 }

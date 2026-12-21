@@ -261,18 +261,122 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
       body: JSON.stringify({
         stage: 1,
         channelName: 'Prefeitura de Ouro Preto — Ouvidoria',
+        externalProtocolCode: 'OP-2026-1042',
         note: 'Protocolo aberto hoje no portal da Prefeitura pelos pais da escola.'
       })
     });
     assert.equal(checkinRes.status, 200);
     const checkinJson = (await checkinRes.json()) as {
-      protocolTracking: { confirmedStage: number };
+      protocolTracking: { confirmedStage: number; externalProtocolCode: string };
       sla: { reminderStatus: string; escalationLadder: Array<{ status: string }> };
     };
     assert.equal(checkinJson.protocolTracking.confirmedStage, 1);
+    assert.equal(checkinJson.protocolTracking.externalProtocolCode, 'OP-2026-1042');
     assert.equal(checkinJson.sla.reminderStatus, 'AGUARDANDO_PRAZO');
     assert.equal(checkinJson.sla.escalationLadder[0].status, 'CONCLUIDO');
     assert.equal(checkinJson.sla.escalationLadder[1].status, 'FUTURO');
+
+    // 13. Versão 2.1 — Validação das 10 brechas + melhorias de benchmark
+    // T1 + T2 + T8: Placa minúscula, endereço "Rua X, 245" e acusação nominal bloqueados (HTTP 422)
+    const hardPiiRes = await fetch(`${srv.baseUrl}/api/signals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ibgeCode: '3550308',
+        zone: 'Itaquera',
+        locationReference: 'Em frente a Rua das Flores, 245',
+        category: 'REINCIDENCIA_FURTO_ROUBO_VIA',
+        shift: 'NOITE',
+        headline: 'Alerta placa abc-1234',
+        description: 'Um sujeito chamado Marcos que mora na frente da padaria passa de moto placa abc1d23.'
+      })
+    });
+    assert.equal(hardPiiRes.status, 422);
+    const hardPiiJson = (await hardPiiRes.json()) as { error: { violations: Array<{ type: string }> } };
+    const vTypes = new Set(hardPiiJson.error.violations.map((v) => v.type));
+    assert.ok(vTypes.has('PLACA_VEICULO'));
+    assert.ok(vTypes.has('ENDERECO_RESIDENCIAL'));
+    assert.ok(vTypes.has('ACUSACAO_PESSOAL'));
+
+    // T4: Bloqueia pular direto do Passo 0 para Passo 4 no check-in
+    const skipStageRes = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_003/protocol-checkin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage: 4, note: 'Tentando pular direto para o MP.' })
+    });
+    assert.equal(skipStageRes.status, 400);
+
+    // T5: Bloqueio anti-spam no servidor (mesma sessão anônima tentando floodar corroborate -> 2ª dá HTTP 429)
+    const flood1 = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_003/corroborate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-avp-session': 'test-session-alpha' },
+      body: JSON.stringify({ shiftObserved: 'NOITE' })
+    });
+    assert.equal(flood1.status, 200);
+    const flood2 = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_003/corroborate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-avp-session': 'test-session-alpha' },
+      body: JSON.stringify({ shiftObserved: 'NOITE' })
+    });
+    assert.equal(flood2.status, 429);
+
+    // T6: Alerta antigo (>24h) marcado automaticamente como isStaleAlert = true
+    const staleRes = await fetch(`${srv.baseUrl}/api/signals/sig_demo_gru_004`);
+    assert.equal(staleRes.status, 200);
+    const staleJson = (await staleRes.json()) as { isStaleAlert: boolean; verificationStatus: string };
+    assert.equal(staleJson.isStaleAlert, true);
+    assert.equal(staleJson.verificationStatus, 'CONFIRMADO_COMUNIDADE');
+
+    // T7: Waze-style "Normalizou / Contestar boato"
+    const normRes = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_003/normalize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-avp-session': 'test-session-beta' },
+      body: JSON.stringify({ reason: 'JA_NORMALIZOU', note: 'Voltou a funcionar hoje cedo.' })
+    });
+    assert.equal(normRes.status, 200);
+    const normJson = (await normRes.json()) as { normalizationsCount: number };
+    assert.equal(normJson.normalizationsCount, 1);
+
+    // T3: Proteção anti-sabotagem no RESOLVIDO (ponto com 7 confirmações exige 2 confirmações independentes!)
+    const sab1 = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_001/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-avp-session': 'resolver-1' },
+      body: JSON.stringify({ newStatus: 'RESOLVIDO', publicNote: 'Luminarias trocadas na passarela.' })
+    });
+    assert.equal(sab1.status, 200);
+    const sab1Json = (await sab1.json()) as { status: string; resolutionConfirmations: number };
+    assert.equal(sab1Json.status, 'ACAO_REGISTRADA');
+    assert.equal(sab1Json.resolutionConfirmations, 1);
+
+    const sab2 = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_001/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-avp-session': 'resolver-2' },
+      body: JSON.stringify({ newStatus: 'RESOLVIDO', publicNote: 'Confirmado: passei agora e esta tudo aceso!' })
+    });
+    assert.equal(sab2.status, 200);
+    const sab2Json = (await sab2.json()) as { status: string; resolutionConfirmations: number };
+    assert.equal(sab2Json.status, 'RESOLVIDO');
+    assert.equal(sab2Json.resolutionConfirmations, 2);
+
+    // T9: Aviso informativo de portal (NOTICIA_PORTAL) retorna isInformationalOnly = true
+    const infoRes = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_002`);
+    assert.equal(infoRes.status, 200);
+    const infoJson = (await infoRes.json()) as { sla: { isInformationalOnly: boolean } };
+    assert.equal(infoJson.sla.isInformationalOnly, true);
+
+    // T10: Busca sem acento ("Brasilandia") + topZones + Exportação CSV de Dados Abertos
+    const accentRes = await fetch(`${srv.baseUrl}/api/signals?search=Brasilandia`);
+    assert.equal(accentRes.status, 200);
+    const accentJson = (await accentRes.json()) as { total: number; summary: { topZones: Array<{ zone: string }> } };
+    assert.ok(accentJson.total >= 1);
+    assert.ok(accentJson.summary.topZones.length >= 1);
+
+    const csvRes = await fetch(`${srv.baseUrl}/api/signals/export`);
+    assert.equal(csvRes.status, 200);
+    assert.ok((csvRes.headers.get('content-type') || '').includes('text/csv'));
+    const csvText = await csvRes.text();
+    assert.ok(csvText.includes('protocolo,origem_demo,portal'));
+    assert.ok(csvText.includes('AVP-3550308-0001'));
   } finally {
     await srv.close();
   }

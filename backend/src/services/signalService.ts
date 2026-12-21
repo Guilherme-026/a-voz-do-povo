@@ -10,6 +10,7 @@ import {
   EnrichedSignal,
   GovernmentSphere,
   MunicipalityCatalogItem,
+  NormalizeSignalInput,
   OfficialIndicator,
   PostType,
   ProtocolCheckinInput,
@@ -18,7 +19,9 @@ import {
   SignalCategory,
   SignalStatus,
   TerritorialSignal,
-  UpdateStatusInput
+  UpdateStatusInput,
+  VerificationStatus,
+  ZoneRankingItem
 } from '../types/domain';
 import { SignalRepository } from '../repositories/signalRepository';
 import { assertNoPii } from '../engines/piiGuardrail';
@@ -53,6 +56,17 @@ export class DomainValidationError extends Error {
   }
 }
 
+export class DomainRateLimitError extends Error {
+  public readonly statusCode = 429;
+  public readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'DomainRateLimitError';
+    this.code = code;
+  }
+}
+
 export type SignalSortMode = 'recentes' | 'populares' | 'cobranca';
 
 export interface SignalListFilters {
@@ -68,6 +82,14 @@ export interface SignalListFilters {
   sort?: SignalSortMode;
 }
 
+export function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function inferPostType(category: SignalCategory, status: SignalStatus): PostType {
   if (status === 'RESOLVIDO') return 'CONQUISTA';
   if (category === 'PONTO_ONIBUS_ESTACAO') return 'TRANSPORTE_VIA';
@@ -77,7 +99,21 @@ function inferPostType(category: SignalCategory, status: SignalStatus): PostType
   return 'COBRANCA_BAIRRO';
 }
 
+function escapeCsvCell(value: string | number | boolean | null | undefined): string {
+  const str = value == null ? '' : String(value);
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+const ALERT_STALE_MS = 24 * 60 * 60 * 1000;
+const INTERACTION_TTL_MS = 24 * 60 * 60 * 1000;
+
 export class SignalService {
+  // Anonymous one-way hashed interaction guard (zero raw IP or PII stored)
+  private readonly interactionGuard = new Map<string, number>();
+
   constructor(private readonly repository: SignalRepository) {}
 
   async init(): Promise<void> {
@@ -86,6 +122,29 @@ export class SignalService {
 
   getStorageMode(): 'memory' | 'firestore' {
     return this.repository.mode;
+  }
+
+  private assertAnonymousActionAllowed(action: string, signalId: string, sessionKey?: string): void {
+    if (!sessionKey) return;
+    const now = Date.now();
+    // Periodic lightweight cleanup to keep memory bounded
+    if (this.interactionGuard.size > 5000) {
+      for (const [k, exp] of this.interactionGuard.entries()) {
+        if (exp <= now) this.interactionGuard.delete(k);
+      }
+    }
+    const digest = crypto
+      .createHash('sha256')
+      .update(`${action}:${signalId}:${sessionKey}`)
+      .digest('hex');
+    const existingExp = this.interactionGuard.get(digest);
+    if (existingExp && existingExp > now) {
+      throw new DomainRateLimitError(
+        'ALREADY_INTERACTED',
+        'Você já registrou esta ação neste ponto recentemente. Compartilhe o link para somar outros moradores!'
+      );
+    }
+    this.interactionGuard.set(digest, now + INTERACTION_TTL_MS);
   }
 
   async listMunicipalities(): Promise<MunicipalityCatalogItem[]> {
@@ -133,14 +192,14 @@ export class SignalService {
     const municipality = await this.resolveMunicipalityForSignal(signal);
     const officialContext = matchOfficialIndicators(signal.ibgeCode, signal.uf, signal.category);
     const reliability = evaluateReliability(signal, officialContext);
-    const sla = evaluateSlaAndEscalation(signal, municipality);
+    const resolvedPostType: PostType =
+      signal.status === 'RESOLVIDO' ? 'CONQUISTA' : signal.postType || inferPostType(signal.category, signal.status);
+    const sla = evaluateSlaAndEscalation({ ...signal, postType: resolvedPostType }, municipality);
     const corroborations = await this.repository.listCorroborations(signal.id);
 
     const resolvedPortalId =
       signal.portalId || inferPortalForLegacySignal(signal.ibgeCode, signal.zone, signal.category);
     const portal = findPortalById(resolvedPortalId);
-    const postType: PostType =
-      signal.status === 'RESOLVIDO' ? 'CONQUISTA' : signal.postType || inferPostType(signal.category, signal.status);
     const authorRole: AuthorRole = signal.authorRole || 'SEGUIDOR_ANONIMO';
     const headline =
       signal.headline?.trim() || `${signal.dePara.categoryLabel} — ${signal.zone}`;
@@ -148,16 +207,36 @@ export class SignalService {
       confirmedStage: 0,
       lastConfirmedAt: null,
       lastConfirmedChannel: null,
-      lastConfirmedNote: null
+      lastConfirmedNote: null,
+      externalProtocolCode: null
     };
+
+    const normalizationsCount = signal.normalizationsCount ?? 0;
+    const resolutionConfirmations =
+      signal.resolutionConfirmations ?? (signal.status === 'RESOLVIDO' ? 2 : 0);
+
+    const ageMs = Math.max(0, Date.now() - new Date(signal.createdAt).getTime());
+    const isStaleAlert = resolvedPostType === 'ALERTA_AGORA' && ageMs > ALERT_STALE_MS;
+
+    let verificationStatus: VerificationStatus = 'RELATO_INICIAL';
+    if (normalizationsCount >= 2 && normalizationsCount >= signal.corroborationCount) {
+      verificationStatus = 'CONTESTADO_NORMALIZADO';
+    } else if (signal.corroborationCount >= 3) {
+      verificationStatus = 'CONFIRMADO_COMUNIDADE';
+    }
 
     return {
       ...signal,
       portalId: portal.id,
       portal,
-      postType,
+      postType: resolvedPostType,
       authorRole,
       headline,
+      isStaleAlert,
+      verificationStatus,
+      normalizationsCount,
+      resolutionConfirmations,
+      resolutionEvidence: signal.resolutionEvidence ?? null,
       protocolTracking,
       reliability,
       sla,
@@ -173,6 +252,7 @@ export class SignalService {
       CONJUNTA: 0
     };
     const byCategory: Record<string, number> = {};
+    const zoneMap = new Map<string, ZoneRankingItem>();
 
     let activeSignals = 0;
     let corroboratedSignals = 0;
@@ -191,20 +271,40 @@ export class SignalService {
       if (item.evidence) signalsWithEvidence++;
       if (item.isSyntheticDemo) syntheticDemoCount++;
 
+      const zoneKey = `${item.ibgeCode}::${normalizeSearchText(item.zone)}`;
+      const existingZone = zoneMap.get(zoneKey) ?? {
+        zone: item.zone,
+        municipalityName: item.municipalityName,
+        uf: item.uf,
+        activeCount: 0,
+        resolvedCount: 0
+      };
+
       if (item.status === 'RESOLVIDO') {
         resolvedSignals++;
+        existingZone.resolvedCount++;
       } else {
         activeSignals++;
+        existingZone.activeCount++;
         if (item.sla.isOverdue) overdueSignals++;
         if (item.status === 'ESCALONAVEL' || item.sla.recommendedStatus === 'ESCALONAVEL') {
           escalatableSignals++;
         }
       }
 
+      zoneMap.set(zoneKey, existingZone);
+
       if (item.reliability.level !== 'SINAL_INICIAL') {
         corroboratedSignals++;
       }
     }
+
+    const topZones = Array.from(zoneMap.values())
+      .sort((a, b) => {
+        if (b.activeCount !== a.activeCount) return b.activeCount - a.activeCount;
+        return b.resolvedCount - a.resolvedCount;
+      })
+      .slice(0, 5);
 
     return {
       totalSignals: items.length,
@@ -217,7 +317,8 @@ export class SignalService {
       signalsWithEvidence,
       syntheticDemoCount,
       bySphere,
-      byCategory
+      byCategory,
+      topZones
     };
   }
 
@@ -240,20 +341,22 @@ export class SignalService {
     }>
   > {
     const existing = await this.repository.listSignals();
-    const normZone = (params.zone || '').trim().toLowerCase();
-    const normMunName = (params.municipalityName || '').trim().toLowerCase();
+    const normZone = normalizeSearchText(params.zone || '');
+    const normMunName = normalizeSearchText(params.municipalityName || '');
 
-    const matches = existing
+    return existing
       .filter((s) => {
         if (s.status === 'RESOLVIDO') return false;
         if (params.category && s.category !== params.category) return false;
         if (params.ibgeCode && s.ibgeCode !== params.ibgeCode) return false;
-        if (!params.ibgeCode && normMunName && s.municipalityName.toLowerCase() !== normMunName) return false;
+        if (!params.ibgeCode && normMunName && normalizeSearchText(s.municipalityName) !== normMunName) {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => {
-        const aZoneMatch = normZone && a.zone.toLowerCase().includes(normZone) ? 1 : 0;
-        const bZoneMatch = normZone && b.zone.toLowerCase().includes(normZone) ? 1 : 0;
+        const aZoneMatch = normZone && normalizeSearchText(a.zone).includes(normZone) ? 1 : 0;
+        const bZoneMatch = normZone && normalizeSearchText(b.zone).includes(normZone) ? 1 : 0;
         if (bZoneMatch !== aZoneMatch) return bZoneMatch - aZoneMatch;
         return b.corroborationCount - a.corroborationCount;
       })
@@ -269,8 +372,6 @@ export class SignalService {
         corroborationCount: s.corroborationCount,
         isSyntheticDemo: s.isSyntheticDemo
       }));
-
-    return matches;
   }
 
   async listSignals(filters: SignalListFilters = {}): Promise<{
@@ -283,34 +384,36 @@ export class SignalService {
     const rawSignals = await this.repository.listSignals();
     const allEnriched = await Promise.all(rawSignals.map((s) => this.enrichSignal(s)));
 
+    const normZoneFilter = filters.zone ? normalizeSearchText(filters.zone) : '';
+    const normQuery = filters.search ? normalizeSearchText(filters.search) : '';
+
     const filtered = allEnriched.filter((item) => {
       if (filters.portalId && item.portal.id !== filters.portalId) return false;
       if (filters.postType && item.postType !== filters.postType) return false;
       if (filters.ibgeCode && item.ibgeCode !== filters.ibgeCode) return false;
-      if (filters.zone && !item.zone.toLowerCase().includes(filters.zone.toLowerCase())) return false;
+      if (normZoneFilter && !normalizeSearchText(item.zone).includes(normZoneFilter)) return false;
       if (filters.category && item.category !== filters.category) return false;
       if (filters.sphere && item.dePara.primarySphere !== filters.sphere) return false;
       if (filters.status && item.status !== filters.status) return false;
       if (filters.reliabilityLevel && item.reliability.level !== filters.reliabilityLevel) return false;
 
-      if (filters.search && filters.search.trim().length > 0) {
-        const q = filters.search.trim().toLowerCase();
-        const haystack = [
-          item.protocolCode,
-          item.headline,
-          item.portal.name,
-          item.portal.handle,
-          item.municipalityName,
-          item.uf,
-          item.zone,
-          item.locationReference,
-          item.description,
-          item.dePara.categoryLabel,
-          item.dePara.primaryOrgan
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
+      if (normQuery.length > 0) {
+        const haystack = normalizeSearchText(
+          [
+            item.protocolCode,
+            item.headline,
+            item.portal.name,
+            item.portal.handle,
+            item.municipalityName,
+            item.uf,
+            item.zone,
+            item.locationReference,
+            item.description,
+            item.dePara.categoryLabel,
+            item.dePara.primaryOrgan
+          ].join(' ')
+        );
+        if (!haystack.includes(normQuery)) return false;
       }
 
       return true;
@@ -325,13 +428,14 @@ export class SignalService {
         return b.createdAt.localeCompare(a.createdAt);
       }
       if (sortMode === 'cobranca') {
-        const rank = (r: EnrichedSignal['sla']['reminderStatus']) => {
-          if (r === 'HORA_DE_COBRAR_PROXIMO') return 0;
-          if (r === 'SEM_PROTOCOLO') return 1;
-          if (r === 'AGUARDANDO_PRAZO') return 2;
-          return 3;
+        const rank = (s: EnrichedSignal) => {
+          if (s.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO') return 0;
+          if (!s.sla.isInformationalOnly && s.sla.reminderStatus === 'SEM_PROTOCOLO') return 1;
+          if (s.sla.reminderStatus === 'AGUARDANDO_PRAZO') return 2;
+          if (s.sla.isInformationalOnly) return 3;
+          return 4;
         };
-        const diff = rank(a.sla.reminderStatus) - rank(b.sla.reminderStatus);
+        const diff = rank(a) - rank(b);
         if (diff !== 0) return diff;
         if (b.corroborationCount !== a.corroborationCount) {
           return b.corroborationCount - a.corroborationCount;
@@ -355,6 +459,59 @@ export class SignalService {
       dataNotice:
         'Publicações com selo DEMO são exemplos demonstrativos (sem dados pessoais). Números oficiais vêm de fontes públicas agregadas (FBSP / IBGE / MJSP).'
     };
+  }
+
+  async exportSignalsCsv(filters: SignalListFilters = {}): Promise<string> {
+    const { items } = await this.listSignals(filters);
+    const header = [
+      'protocolo',
+      'origem_demo',
+      'portal',
+      'tipo_post',
+      'titulo',
+      'municipio',
+      'uf',
+      'ibge',
+      'bairro_regiao',
+      'categoria',
+      'esfera_responsavel',
+      'orgao_principal',
+      'confirmacoes_ainda_esta',
+      'sinalizacoes_normalizou',
+      'status_verificacao',
+      'etapa_protocolo_confirmada',
+      'protocolo_orgao_externo',
+      'situacao_lembrete',
+      'criado_em'
+    ];
+
+    const rows = items.map((s) =>
+      [
+        s.protocolCode,
+        s.isSyntheticDemo ? 'DADO_SINTETICO_DEMO' : 'COMUNIDADE_ANONIMA',
+        s.portal.name,
+        s.postType,
+        s.headline,
+        s.municipalityName,
+        s.uf,
+        s.ibgeCode,
+        s.zone,
+        s.dePara.categoryLabel,
+        s.dePara.primarySphere,
+        s.dePara.primaryOrgan,
+        s.corroborationCount,
+        s.normalizationsCount,
+        s.verificationStatus,
+        s.protocolTracking.confirmedStage,
+        s.protocolTracking.externalProtocolCode || '',
+        s.sla.reminderHeadline,
+        s.createdAt
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+
+    return `\uFEFF${header.join(',')}\n${rows.join('\n')}\n`;
   }
 
   async getSignalById(id: string): Promise<EnrichedSignal> {
@@ -391,7 +548,7 @@ export class SignalService {
       );
     }
 
-    // 1. Privacy by Design: block personal data before any processing or persistence
+    // 1. Privacy by Design + Anti-Vigilante Guardrail: block PII & personal accusations
     assertNoPii({
       headline: input.headline,
       municipalityName: input.customMunicipality?.name,
@@ -407,13 +564,14 @@ export class SignalService {
     // 3. De/Para Institutional Classification
     const dePara = classifySignalDePara(input.category, municipality);
 
-    // 4. Cluster detection (similar active signals in same municipality + zone + category)
+    // 4. Cluster detection (accent-insensitive)
     const existing = await this.repository.listSignals();
+    const normInputZone = normalizeSearchText(input.zone);
     const similarActiveSignals = existing
       .filter(
         (s) =>
           s.ibgeCode === municipality!.ibgeCode &&
-          s.zone.toLowerCase() === input.zone.trim().toLowerCase() &&
+          normalizeSearchText(s.zone) === normInputZone &&
           s.category === input.category &&
           s.status !== 'RESOLVIDO'
       )
@@ -493,15 +651,19 @@ export class SignalService {
         confirmedStage: 0,
         lastConfirmedAt: null,
         lastConfirmedChannel: null,
-        lastConfirmedNote: null
+        lastConfirmedNote: null,
+        externalProtocolCode: null
       },
       corroborationCount: 1,
+      normalizationsCount: 0,
+      resolutionConfirmations: 0,
       isSyntheticDemo: false,
       syntheticOriginNote: null,
       createdAt: now,
       updatedAt: now,
       resolvedAt: null,
       resolutionSummary: null,
+      resolutionEvidence: null,
       dePara,
       evidence: sanitizedEvidence,
       auditLog
@@ -516,7 +678,11 @@ export class SignalService {
     };
   }
 
-  async corroborateSignal(id: string, input: CorroborateSignalInput): Promise<EnrichedSignal> {
+  async corroborateSignal(
+    id: string,
+    input: CorroborateSignalInput,
+    sessionKey?: string
+  ): Promise<EnrichedSignal> {
     const signal = await this.repository.getSignalById(id);
     if (!signal) {
       throw new DomainNotFoundError(`Sinal territorial "${id}" não encontrado.`);
@@ -530,6 +696,7 @@ export class SignalService {
     }
 
     assertNoPii({ contextNote: input.contextNote });
+    this.assertAnonymousActionAllowed('corroborate', id, sessionKey);
 
     const now = new Date().toISOString();
     const record: CorroborationRecord = {
@@ -559,7 +726,65 @@ export class SignalService {
           timestamp: now,
           action: 'CORROBORACAO_COMUNITARIA',
           actorType: 'CIDADAO_ANONIMO',
-          summary: `Confirmação comunitária ("Também passo por isso") registrada para o turno ${input.shiftObserved}. Total acumulado: ${nextCount}.`
+          summary: `Confirmação comunitária ("Ainda está assim / Também vi") registrada para o turno ${input.shiftObserved}. Total acumulado: ${nextCount}.`
+        }
+      ]
+    };
+
+    await this.repository.updateSignal(updated);
+    return this.enrichSignal(updated);
+  }
+
+  async normalizeOrContestSignal(
+    id: string,
+    input: NormalizeSignalInput,
+    sessionKey?: string
+  ): Promise<EnrichedSignal> {
+    const signal = await this.repository.getSignalById(id);
+    if (!signal) {
+      throw new DomainNotFoundError(`Sinal territorial "${id}" não encontrado.`);
+    }
+
+    if (signal.status === 'RESOLVIDO') {
+      throw new DomainValidationError(
+        'SIGNAL_ALREADY_RESOLVED',
+        'Este ponto já foi encerrado como resolvido.'
+      );
+    }
+
+    assertNoPii({ note: input.note });
+    this.assertAnonymousActionAllowed('normalize', id, sessionKey);
+
+    const now = new Date().toISOString();
+    const nextNorms = (signal.normalizationsCount ?? 0) + 1;
+    const reasonLabel =
+      input.reason === 'POSSIVEL_BOATO'
+        ? 'Possível boato / falso alarme'
+        : 'Situação já normalizou no local';
+
+    if (input.note?.trim()) {
+      await this.repository.addCorroboration({
+        id: `cor_${crypto.randomBytes(5).toString('hex')}`,
+        signalId: signal.id,
+        createdAt: now,
+        shiftObserved: signal.shift,
+        contextNote: `[${reasonLabel}] ${input.note.trim()}`,
+        isSyntheticDemo: false
+      });
+    }
+
+    const updated: TerritorialSignal = {
+      ...signal,
+      normalizationsCount: nextNorms,
+      updatedAt: now,
+      auditLog: [
+        ...signal.auditLog,
+        {
+          id: `aud_${crypto.randomBytes(4).toString('hex')}`,
+          timestamp: now,
+          action: 'SITUACAO_NORMALIZADA',
+          actorType: 'CIDADAO_ANONIMO',
+          summary: `${reasonLabel} sinalizado pela comunidade (${nextNorms} registro(s)).${input.note?.trim() ? ` Obs.: ${input.note.trim()}` : ''}`
         }
       ]
     };
@@ -581,13 +806,23 @@ export class SignalService {
       );
     }
 
+    const currentStage = signal.protocolTracking?.confirmedStage ?? 0;
+    if (input.stage > currentStage + 1) {
+      throw new DomainValidationError(
+        'OUT_OF_SEQUENCE_STAGE',
+        `Para manter o lembrete honesto, confirme primeiro o Passo ${currentStage + 1} antes de avançar para o Passo ${input.stage}.`
+      );
+    }
+
     assertNoPii({
       channelName: input.channelName,
+      externalProtocolCode: input.externalProtocolCode,
       note: input.note
     });
 
     const now = new Date().toISOString();
     const channelLabel = input.channelName?.trim() || `Passo ${input.stage} (canal oficial)`;
+    const extCode = input.externalProtocolCode?.trim() || null;
 
     const updated: TerritorialSignal = {
       ...signal,
@@ -597,7 +832,8 @@ export class SignalService {
         confirmedStage: input.stage,
         lastConfirmedAt: now,
         lastConfirmedChannel: channelLabel,
-        lastConfirmedNote: input.note.trim()
+        lastConfirmedNote: input.note.trim(),
+        externalProtocolCode: extCode
       },
       auditLog: [
         ...signal.auditLog,
@@ -606,7 +842,7 @@ export class SignalService {
           timestamp: now,
           action: 'PROTOCOLO_CONFIRMADO',
           actorType: 'CIDADAO_ANONIMO',
-          summary: `Protocolo real confirmado no Passo ${input.stage} (${channelLabel}): ${input.note.trim()}`
+          summary: `Protocolo real confirmado no Passo ${input.stage} (${channelLabel}${extCode ? ` · Protocolo: ${extCode}` : ''}): ${input.note.trim()}`
         }
       ]
     };
@@ -615,7 +851,11 @@ export class SignalService {
     return this.enrichSignal(updated);
   }
 
-  async updateSignalStatus(id: string, input: UpdateStatusInput): Promise<EnrichedSignal> {
+  async updateSignalStatus(
+    id: string,
+    input: UpdateStatusInput,
+    sessionKey?: string
+  ): Promise<EnrichedSignal> {
     const signal = await this.repository.getSignalById(id);
     if (!signal) {
       throw new DomainNotFoundError(`Sinal territorial "${id}" não encontrado.`);
@@ -628,25 +868,64 @@ export class SignalService {
       );
     }
 
-    assertNoPii({ publicNote: input.publicNote });
+    assertNoPii({
+      publicNote: input.publicNote,
+      afterEvidenceCaption: input.afterEvidence?.caption
+    });
+
+    const sanitizedAfterEvidence = input.afterEvidence
+      ? sanitizeEvidence(input.afterEvidence, false)
+      : signal.resolutionEvidence ?? null;
 
     const now = new Date().toISOString();
+
+    // Anti-sabotage guard (T3): community-confirmed points (3+ confirmations) require 2 independent resolution confirmations
+    if (input.newStatus === 'RESOLVIDO' && signal.corroborationCount >= 3) {
+      this.assertAnonymousActionAllowed('resolve_confirm', id, sessionKey);
+      const currentResConfs = signal.resolutionConfirmations ?? 0;
+
+      if (currentResConfs < 1) {
+        const pendingResolution: TerritorialSignal = {
+          ...signal,
+          status: 'ACAO_REGISTRADA',
+          resolutionConfirmations: 1,
+          resolutionSummary: `Em verificação (1/2 confirmações): ${input.publicNote.trim()}`,
+          resolutionEvidence: sanitizedAfterEvidence,
+          updatedAt: now,
+          auditLog: [
+            ...signal.auditLog,
+            {
+              id: `aud_${crypto.randomBytes(4).toString('hex')}`,
+              timestamp: now,
+              action: 'RESOLUCAO_PROPOSTA',
+              actorType: 'CIDADAO_ANONIMO',
+              summary: `1ª confirmação de resolução registrada (proteção anti-sabotagem — falta 1 confirmação de outro morador): ${input.publicNote.trim()}`
+            }
+          ]
+        };
+        await this.repository.updateSignal(pendingResolution);
+        return this.enrichSignal(pendingResolution);
+      }
+    }
+
     const isResolved = input.newStatus === 'RESOLVIDO';
 
     const updated: TerritorialSignal = {
       ...signal,
       status: input.newStatus,
       postType: isResolved ? 'CONQUISTA' : signal.postType,
+      resolutionConfirmations: isResolved ? Math.max(2, (signal.resolutionConfirmations ?? 0) + 1) : signal.resolutionConfirmations ?? 0,
       updatedAt: now,
       resolvedAt: isResolved ? now : signal.resolvedAt,
       resolutionSummary: isResolved ? input.publicNote.trim() : signal.resolutionSummary,
+      resolutionEvidence: sanitizedAfterEvidence,
       auditLog: [
         ...signal.auditLog,
         {
           id: `aud_${crypto.randomBytes(4).toString('hex')}`,
           timestamp: now,
           action: 'STATUS_ATUALIZADO',
-          actorType: 'REVISAO_DEMO',
+          actorType: 'CIDADAO_ANONIMO',
           summary: `Status alterado de ${signal.status} para ${input.newStatus}: ${input.publicNote.trim()}`
         }
       ]

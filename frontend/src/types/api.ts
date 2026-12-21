@@ -155,6 +155,11 @@ export type ReminderStatus =
 
 export type SignalSortMode = 'recentes' | 'populares' | 'cobranca';
 
+export type VerificationStatus =
+  | 'RELATO_INICIAL'
+  | 'CONFIRMADO_COMUNIDADE'
+  | 'CONTESTADO_NORMALIZADO';
+
 export interface CommunityPortal {
   id: string;
   name: string;
@@ -172,6 +177,7 @@ export interface ProtocolTracking {
   lastConfirmedAt: string | null;
   lastConfirmedChannel: string | null;
   lastConfirmedNote: string | null;
+  externalProtocolCode?: string | null;
 }
 
 export interface EscalationStep {
@@ -193,6 +199,7 @@ export interface SlaEvaluation {
   daysRemaining: number;
   isOverdue: boolean;
   overdueDays: number;
+  isInformationalOnly: boolean;
   confirmedStage: 0 | 1 | 2 | 3 | 4;
   reminderStatus: ReminderStatus;
   reminderHeadline: string;
@@ -228,6 +235,11 @@ export interface EnrichedSignal {
   postType: PostType;
   authorRole: AuthorRole;
   headline: string;
+  isStaleAlert: boolean;
+  verificationStatus: VerificationStatus;
+  normalizationsCount: number;
+  resolutionConfirmations: number;
+  resolutionEvidence: SanitizedEvidence | null;
   ibgeCode: string;
   municipalityName: string;
   uf: string;
@@ -254,6 +266,14 @@ export interface EnrichedSignal {
   corroborations: CorroborationRecord[];
 }
 
+export interface ZoneRankingItem {
+  zone: string;
+  municipalityName: string;
+  uf: string;
+  activeCount: number;
+  resolvedCount: number;
+}
+
 export interface DashboardSummary {
   totalSignals: number;
   activeSignals: number;
@@ -266,6 +286,7 @@ export interface DashboardSummary {
   syntheticDemoCount: number;
   bySphere: Record<GovernmentSphere, number>;
   byCategory: Record<string, number>;
+  topZones: ZoneRankingItem[];
 }
 
 export interface SignalsListResponse {

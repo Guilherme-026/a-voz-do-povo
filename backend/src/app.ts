@@ -1,7 +1,7 @@
 import express, { Express, NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { SignalService, DomainNotFoundError, DomainValidationError } from './services/signalService';
+import { SignalService, DomainNotFoundError, DomainValidationError, DomainRateLimitError } from './services/signalService';
 import { PiiGuardrailError } from './engines/piiGuardrail';
 import { EvidenceValidationError } from './engines/evidenceSanitizer';
 import { createApiRouter } from './routes/apiRouter';
@@ -75,7 +75,11 @@ export function createApp(service: SignalService): Express {
       return;
     }
 
-    if (err instanceof DomainValidationError || err instanceof DomainNotFoundError) {
+    if (
+      err instanceof DomainValidationError ||
+      err instanceof DomainNotFoundError ||
+      err instanceof DomainRateLimitError
+    ) {
       res.status(err.statusCode).json({
         error: {
           code: err.code,

@@ -29,7 +29,7 @@ const HONESTY_NOTICE =
 export function evaluateSlaAndEscalation(
   signal: Pick<
     TerritorialSignal,
-    'status' | 'createdAt' | 'resolvedAt' | 'corroborationCount' | 'dePara' | 'protocolTracking'
+    'status' | 'createdAt' | 'resolvedAt' | 'corroborationCount' | 'dePara' | 'protocolTracking' | 'postType'
   >,
   municipality: MunicipalityCatalogItem,
   referenceNow: Date = new Date()
@@ -41,12 +41,14 @@ export function evaluateSlaAndEscalation(
 
   const slaDays = signal.dePara.defaultSlaDays;
   const isResolved = signal.status === 'RESOLVIDO';
+  const isInformationalOnly = signal.postType === 'NOTICIA_PORTAL' && !isResolved;
 
   const tracking: ProtocolTracking = signal.protocolTracking ?? {
     confirmedStage: 0,
     lastConfirmedAt: null,
     lastConfirmedChannel: null,
-    lastConfirmedNote: null
+    lastConfirmedNote: null,
+    externalProtocolCode: null
   };
 
   const confirmedStage = tracking.confirmedStage;
@@ -61,7 +63,7 @@ export function evaluateSlaAndEscalation(
 
   const activeClockDays = daysSinceLastProtocol ?? 0;
   const hasConfirmedProtocol = confirmedStage >= 1;
-  const isOverdue = !isResolved && hasConfirmedProtocol && activeClockDays >= slaDays;
+  const isOverdue = !isResolved && !isInformationalOnly && hasConfirmedProtocol && activeClockDays >= slaDays;
   const overdueDays = isOverdue ? Math.max(0, activeClockDays - slaDays) : 0;
   const daysRemaining = isResolved || !hasConfirmedProtocol ? slaDays : Math.max(0, slaDays - activeClockDays);
 
@@ -154,7 +156,6 @@ export function evaluateSlaAndEscalation(
       };
     }
 
-    // confirmedStage >= 1: only the immediate next step (confirmedStage + 1) can unlock as a reminder!
     if (step.level === confirmedStage + 1) {
       return {
         ...step,
@@ -178,6 +179,9 @@ export function evaluateSlaAndEscalation(
   if (isResolved) {
     reminderStatus = 'RESOLVIDO';
     reminderHeadline = 'Resolvido no bairro — conquista confirmada!';
+  } else if (isInformationalOnly && confirmedStage === 0) {
+    reminderStatus = 'SEM_PROTOCOLO';
+    reminderHeadline = 'Comunicado comunitário do portal — agenda ou informativo local';
   } else if (confirmedStage === 0) {
     reminderStatus = 'SEM_PROTOCOLO';
     reminderHeadline = `Sem protocolo confirmado ainda — 1º passo: cobrar ${level1Channel.organ}`;
@@ -207,6 +211,7 @@ export function evaluateSlaAndEscalation(
     daysRemaining,
     isOverdue,
     overdueDays,
+    isInformationalOnly,
     confirmedStage,
     reminderStatus,
     reminderHeadline,

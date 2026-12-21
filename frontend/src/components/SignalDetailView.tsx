@@ -8,12 +8,15 @@ import {
   TimeShift
 } from '../types/api';
 import { api, ApiClientError } from '../services/api';
+import { prepareImageForUpload } from '../utils/imageHelper';
 
 interface SignalDetailViewProps {
   signal: EnrichedSignal;
   similarHint?: Array<{ id: string; protocolCode: string; locationReference: string; corroborationCount: number }>;
   alreadyConfirmed: boolean;
+  alreadyNormalized: boolean;
   onMarkConfirmed: (id: string) => void;
+  onMarkNormalized: (id: string) => void;
   onUpdated: (updated: EnrichedSignal) => void;
   onBack: () => void;
   onSelectOther: (id: string) => void;
@@ -47,7 +50,9 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
   signal,
   similarHint,
   alreadyConfirmed,
+  alreadyNormalized,
   onMarkConfirmed,
+  onMarkNormalized,
   onUpdated,
   onBack,
   onSelectOther
@@ -56,16 +61,25 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
   const [contextNote, setContextNote] = useState('');
   const [corroborating, setCorroborating] = useState(false);
 
-  // Honest protocol check-in state
+  // Waze-style Normalize / Contest state
+  const [showNormalizeForm, setShowNormalizeForm] = useState(false);
+  const [normalizeReason, setNormalizeReason] = useState<'JA_NORMALIZOU' | 'POSSIVEL_BOATO'>('JA_NORMALIZOU');
+  const [normalizeNote, setNormalizeNote] = useState('');
+  const [normalizing, setNormalizing] = useState(false);
+
+  // Honest protocol check-in state + SP156-style shared external protocol code
   const [checkinStage, setCheckinStage] = useState<1 | 2 | 3 | 4 | null>(null);
   const [checkinChannel, setCheckinChannel] = useState('');
+  const [checkinProtocolCode, setCheckinProtocolCode] = useState('');
   const [checkinNote, setCheckinNote] = useState('');
   const [savingCheckin, setSavingCheckin] = useState(false);
 
-  const [newStatus, setNewStatus] = useState<SignalStatus>(
-    signal.status === 'RESOLVIDO' ? 'RESOLVIDO' : 'RESOLVIDO'
-  );
+  // Status update + FixMyStreet optional "After" photo
+  const [newStatus, setNewStatus] = useState<SignalStatus>('RESOLVIDO');
   const [publicNote, setPublicNote] = useState('');
+  const [afterImageDataUrl, setAfterImageDataUrl] = useState('');
+  const [afterImageCaption, setAfterImageCaption] = useState('');
+  const [afterImpersonalConfirm, setAfterImpersonalConfirm] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const [dossier, setDossier] = useState<DossierResponse | null>(null);
@@ -136,6 +150,39 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
     }
   };
 
+  const handleNormalizeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNormalizing(true);
+    setErrorMessage(null);
+    setActionMessage(null);
+    setPiiViolations([]);
+
+    try {
+      const updated = await api.normalizeSignal(signal.id, {
+        reason: normalizeReason,
+        note: normalizeNote.trim() || undefined
+      });
+      onMarkNormalized(signal.id);
+      onUpdated(updated);
+      setNormalizeNote('');
+      setShowNormalizeForm(false);
+      setActionMessage(
+        normalizeReason === 'POSSIVEL_BOATO'
+          ? 'Contestação de possível boato registrada na timeline.'
+          : 'Aviso de que a situação já normalizou registrado!'
+      );
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        setPiiViolations(err.violations || []);
+      } else {
+        setErrorMessage('Falha ao registrar sinalização.');
+      }
+    } finally {
+      setNormalizing(false);
+    }
+  };
+
   const handleProtocolCheckinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checkinStage) return;
@@ -148,11 +195,13 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
       const updated = await api.recordProtocolCheckin(signal.id, {
         stage: checkinStage,
         channelName: checkinChannel.trim() || undefined,
+        externalProtocolCode: checkinProtocolCode.trim() || undefined,
         note: checkinNote.trim()
       });
       onUpdated(updated);
       setCheckinStage(null);
       setCheckinChannel('');
+      setCheckinProtocolCode('');
       setCheckinNote('');
       setActionMessage(
         `Protocolo confirmado no Passo ${updated.protocolTracking.confirmedStage}! O lembrete de prazo agora conta a partir desta confirmação real.`
@@ -169,6 +218,21 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
     }
   };
 
+  const handleAfterPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setErrorMessage(null);
+    const file = e.target.files?.[0];
+    if (!file) {
+      setAfterImageDataUrl('');
+      return;
+    }
+    try {
+      const prepared = await prepareImageForUpload(file);
+      setAfterImageDataUrl(prepared.dataUrl);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Não foi possível preparar a foto do depois.');
+    }
+  };
+
   const handleUpdateStatus = async (e: React.FormEvent) => {
     e.preventDefault();
     setUpdatingStatus(true);
@@ -179,15 +243,31 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
     try {
       const updated = await api.updateSignalStatus(signal.id, {
         newStatus,
-        publicNote
+        publicNote,
+        afterEvidence: afterImageDataUrl
+          ? {
+              type: 'IMAGEM_AMBIENTE',
+              base64DataUrl: afterImageDataUrl,
+              caption: afterImageCaption.trim() || 'Foto do local após solução (espaço público)',
+              impersonalConfirmation: afterImpersonalConfirm
+            }
+          : undefined
       });
       onUpdated(updated);
       setPublicNote('');
-      setActionMessage(
-        newStatus === 'RESOLVIDO'
-          ? 'Conquista do bairro registrada na timeline!'
-          : 'Atualização salva na linha do tempo.'
-      );
+      setAfterImageDataUrl('');
+      setAfterImageCaption('');
+      setAfterImpersonalConfirm(false);
+
+      if (updated.status === 'RESOLVIDO') {
+        setActionMessage('Conquista do bairro confirmada na timeline!');
+      } else if (newStatus === 'RESOLVIDO' && updated.resolutionConfirmations === 1) {
+        setActionMessage(
+          '1ª confirmação de resolução registrada! Para evitar fechamentos indevidos, falta apenas mais 1 morador confirmar para selar como Conquista do Bairro.'
+        );
+      } else {
+        setActionMessage('Atualização salva na linha do tempo.');
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.message);
@@ -286,11 +366,13 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
   const reminderClass =
     signal.sla.reminderStatus === 'RESOLVIDO'
       ? 'reminder-resolved'
-      : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
-        ? 'reminder-urgent'
-        : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
-          ? 'reminder-waiting'
-          : 'reminder-none';
+      : signal.sla.isInformationalOnly && signal.protocolTracking.confirmedStage === 0
+        ? 'reminder-info'
+        : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
+          ? 'reminder-urgent'
+          : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
+            ? 'reminder-waiting'
+            : 'reminder-none';
 
   return (
     <div className="form-stack">
@@ -396,7 +478,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
       )}
 
       <div className="detail-grid">
-        {/* Left Column: Story + Honest Reminder Checklist + Community Voices */}
+        {/* Left Column: Story + Before/After Photos + Honest Reminder Checklist + Community Voices */}
         <div className="form-stack">
           <section className="panel">
             <p style={{ margin: '0 0 8px', fontSize: '14px' }}>
@@ -406,7 +488,27 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
               {signal.description}
             </p>
 
-            {signal.evidence?.type === 'IMAGEM_AMBIENTE' && signal.evidence.dataUrl && (
+            {/* FixMyStreet-style Before x After Photos */}
+            {signal.evidence?.dataUrl && signal.resolutionEvidence?.dataUrl ? (
+              <div className="before-after-grid" style={{ marginBottom: '12px' }}>
+                <div>
+                  <span className="badge badge-demo" style={{ marginBottom: '6px' }}>Antes</span>
+                  <img src={signal.evidence.dataUrl} alt={signal.evidence.caption} className="feed-photo" style={{ marginTop: 0 }} />
+                  <div className="helper-text">{signal.evidence.caption}</div>
+                </div>
+                <div>
+                  <span className="badge badge-resolved" style={{ marginBottom: '6px' }}>Depois</span>
+                  <img src={signal.resolutionEvidence.dataUrl} alt={signal.resolutionEvidence.caption} className="feed-photo" style={{ marginTop: 0 }} />
+                  <div className="helper-text">{signal.resolutionEvidence.caption}</div>
+                </div>
+              </div>
+            ) : signal.resolutionEvidence?.dataUrl ? (
+              <div style={{ marginBottom: '12px' }}>
+                <span className="badge badge-resolved" style={{ marginBottom: '6px' }}>Foto do Depois (sem EXIF)</span>
+                <img src={signal.resolutionEvidence.dataUrl} alt={signal.resolutionEvidence.caption} className="feed-photo" style={{ marginTop: 0 }} />
+                <div className="helper-text">{signal.resolutionEvidence.caption}</div>
+              </div>
+            ) : signal.evidence?.type === 'IMAGEM_AMBIENTE' && signal.evidence.dataUrl ? (
               <div style={{ marginBottom: '12px' }}>
                 <img
                   src={signal.evidence.dataUrl}
@@ -419,7 +521,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                   {signal.evidence.exifStripped && '· EXIF/GPS removido automaticamente'}
                 </div>
               </div>
-            )}
+            ) : null}
 
             {signal.evidence?.type === 'LINK_PUBLICO' && signal.evidence.publicUrl && (
               <p style={{ margin: '0 0 12px', fontSize: '13.5px' }}>
@@ -431,14 +533,25 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
             )}
 
             {signal.resolutionSummary && (
-              <div className="alert-box alert-success" style={{ marginBottom: '12px' }}>
-                <strong>Conquista registrada:</strong> {signal.resolutionSummary}
+              <div className={`alert-box ${signal.status === 'RESOLVIDO' ? 'alert-success' : 'alert-warning'}`} style={{ marginBottom: '12px' }}>
+                <strong>
+                  {signal.status === 'RESOLVIDO'
+                    ? 'Conquista confirmada:'
+                    : 'Resolução em verificação (anti-sabotagem):'}
+                </strong>{' '}
+                {signal.resolutionSummary}
               </div>
             )}
 
             <div className={`reminder-strip ${reminderClass}`}>
               <span>
                 <strong>Situação real:</strong> {signal.sla.reminderHeadline}
+                {signal.protocolTracking.externalProtocolCode && (
+                  <>
+                    {' '}
+                    · <strong className="mono">Protocolo: {signal.protocolTracking.externalProtocolCode}</strong>
+                  </>
+                )}
               </span>
             </div>
 
@@ -494,6 +607,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                           onClick={() => {
                             setCheckinStage(step.level);
                             setCheckinChannel(step.organ);
+                            setCheckinProtocolCode('');
                             setCheckinNote('');
                           }}
                         >
@@ -505,12 +619,26 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                     {checkinStage === step.level && (
                       <form className="checkin-inline-form" onSubmit={handleProtocolCheckinSubmit}>
                         <div className="field-group">
+                          <label htmlFor="checkin-protocol-code">
+                            Nº público do protocolo no órgão (opcional — ajuda vizinhos a cobrar o mesmo chamado)
+                          </label>
+                          <input
+                            id="checkin-protocol-code"
+                            type="text"
+                            className="input"
+                            placeholder="Ex.: SP156 #2026-88412 ou Ouvidoria #4510"
+                            value={checkinProtocolCode}
+                            onChange={(e) => setCheckinProtocolCode(e.target.value)}
+                            maxLength={60}
+                          />
+                        </div>
+                        <div className="field-group">
                           <label htmlFor="checkin-note">Onde e como foi protocolado? (sem dados pessoais)</label>
                           <input
                             id="checkin-note"
                             type="text"
                             className="input"
-                            placeholder="Ex.: Abrimos pedido hoje no portal 156 / Ouvidoria sem nº pessoal."
+                            placeholder="Ex.: Abrimos pedido hoje no portal 156 / Ouvidoria."
                             value={checkinNote}
                             onChange={(e) => setCheckinNote(e.target.value)}
                             minLength={5}
@@ -580,15 +708,14 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
           </section>
         </div>
 
-        {/* Right Column: Actionable confirmation + Resolvido + Collapsible Technical Details */}
+        {/* Right Column: Waze Validation + Anti-Sabotage Resolution with After Photo + Collapsible Technical Details */}
         <div className="form-stack">
           {signal.status !== 'RESOLVIDO' && (
             <section className="panel">
-              <h2 className="section-title">Também vi / passo por isso</h2>
+              <h2 className="section-title">Validação comunitária (Ainda está assim?)</h2>
               {alreadyConfirmed ? (
-                <div className="alert-box alert-success" style={{ marginBottom: 0 }}>
-                  ✓ Você já confirmou este ponto neste navegador ({signal.corroborationCount} confirmações).
-                  Compartilhe no WhatsApp para somar vizinhos!
+                <div className="alert-box alert-success" style={{ marginBottom: '10px' }}>
+                  ✓ Você já confirmou este ponto ({signal.corroborationCount} confirmações).
                 </div>
               ) : (
                 <form className="form-stack" onSubmit={handleCorroborate}>
@@ -622,18 +749,78 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                   </div>
 
                   <button id="btn-corroborate-submit" type="submit" className="btn btn-primary" disabled={corroborating}>
-                    {corroborating ? 'Confirmando...' : `👍 Confirmar (${signal.corroborationCount})`}
+                    {corroborating ? 'Confirmando...' : `👍 Ainda está assim (${signal.corroborationCount})`}
                   </button>
                 </form>
               )}
+
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--bg-subtle)' }}>
+                {alreadyNormalized ? (
+                  <p className="helper-text" style={{ margin: 0 }}>
+                    ✓ Você já sinalizou normalização/contestação ({signal.normalizationsCount} registro(s)).
+                  </p>
+                ) : !showNormalizeForm ? (
+                  <button
+                    id="btn-toggle-normalize"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => setShowNormalizeForm(true)}
+                  >
+                    ✅ Já normalizou ou parece boato? ({signal.normalizationsCount})
+                  </button>
+                ) : (
+                  <form className="form-stack" onSubmit={handleNormalizeSubmit}>
+                    <div className="field-group">
+                      <label htmlFor="norm-reason">O que mudou?</label>
+                      <select
+                        id="norm-reason"
+                        className="select"
+                        value={normalizeReason}
+                        onChange={(e) =>
+                          setNormalizeReason(e.target.value as 'JA_NORMALIZOU' | 'POSSIVEL_BOATO')
+                        }
+                      >
+                        <option value="JA_NORMALIZOU">✅ A situação já normalizou no local</option>
+                        <option value="POSSIVEL_BOATO">⚠️ Possível boato / informação desatualizada</option>
+                      </select>
+                    </div>
+                    <div className="field-group">
+                      <input
+                        id="norm-note"
+                        type="text"
+                        className="input"
+                        placeholder="Observação curta opcional (sem dados pessoais)..."
+                        value={normalizeNote}
+                        onChange={(e) => setNormalizeNote(e.target.value)}
+                        maxLength={300}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button id="btn-submit-normalize" type="submit" className="btn btn-secondary btn-sm" disabled={normalizing}>
+                        {normalizing ? 'Enviando...' : 'Registrar'}
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowNormalizeForm(false)}>
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
             </section>
           )}
 
           {signal.status !== 'RESOLVIDO' && (
             <section className="panel">
-              <h2 className="section-title">O problema foi resolvido?</h2>
+              <h2 className="section-title">
+                {signal.resolutionConfirmations === 1
+                  ? 'Confirmar Conquista do Bairro (falta 1 confirmação!)'
+                  : 'O problema foi resolvido?'}
+              </h2>
               <p className="helper-text" style={{ margin: '0 0 10px' }}>
-                Se o órgão consertou ou respondeu, atualize para virar <strong>Conquista do Bairro</strong> na timeline:
+                {signal.corroborationCount >= 3
+                  ? 'Proteção anti-sabotagem: pontos com 3+ confirmações exigem 2 moradores independentes para fechar como Conquista.'
+                  : 'Se o órgão consertou, registre abaixo (com foto opcional do Depois) para virar Conquista na timeline:'}
               </p>
               <form className="form-stack" onSubmit={handleUpdateStatus}>
                 <div className="field-group">
@@ -660,14 +847,58 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                     required
                   />
                 </div>
+
+                {newStatus === 'RESOLVIDO' && (
+                  <div className="evidence-box" style={{ padding: '10px 12px' }}>
+                    <div className="field-group">
+                      <label htmlFor="after-photo-file">Foto do "Depois" (opcional — EXIF removido)</label>
+                      <input
+                        id="after-photo-file"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="input"
+                        onChange={handleAfterPhotoChange}
+                      />
+                    </div>
+                    {afterImageDataUrl && (
+                      <>
+                        <img src={afterImageDataUrl} alt="Prévia do depois" className="evidence-preview-img" />
+                        <input
+                          type="text"
+                          className="input"
+                          placeholder="Legenda da foto do depois (ex.: Luminárias LED acesas)"
+                          value={afterImageCaption}
+                          onChange={(e) => setAfterImageCaption(e.target.value)}
+                          minLength={5}
+                          maxLength={200}
+                          required
+                        />
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={afterImpersonalConfirm}
+                            onChange={(e) => setAfterImpersonalConfirm(e.target.checked)}
+                            required
+                          />
+                          <span>Confirmo que a foto mostra apenas espaço público (sem rostos ou placas).</span>
+                        </label>
+                      </>
+                    )}
+                  </div>
+                )}
+
                 <button id="btn-update-status" type="submit" className="btn btn-success btn-sm" disabled={updatingStatus}>
-                  {updatingStatus ? 'Salvando...' : 'Registrar novidade'}
+                  {updatingStatus
+                    ? 'Salvando...'
+                    : signal.resolutionConfirmations === 1 && newStatus === 'RESOLVIDO'
+                      ? 'Confirmar Conquista (2/2)'
+                      : 'Registrar novidade'}
                 </button>
               </form>
             </section>
           )}
 
-          {/* Clean Collapsible Technical Details (accessible for judges/CONSEGs without boring citizens!) */}
+          {/* Clean Collapsible Technical Details */}
           <section className="panel form-stack" style={{ gap: '10px' }}>
             <h2 className="section-title" style={{ margin: 0 }}>
               Mais informações (opcional)

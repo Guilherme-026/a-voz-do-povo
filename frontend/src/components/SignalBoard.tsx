@@ -5,7 +5,8 @@ import {
   EnrichedSignal,
   MunicipalityCatalogItem,
   PostType,
-  SignalSortMode
+  SignalSortMode,
+  VerificationStatus
 } from '../types/api';
 
 interface SignalBoardProps {
@@ -16,6 +17,7 @@ interface SignalBoardProps {
   loading: boolean;
   portals: CommunityPortal[];
   municipalities: MunicipalityCatalogItem[];
+  exportCsvUrl: string;
   filters: {
     portalId: string;
     postType: PostType | '';
@@ -24,10 +26,12 @@ interface SignalBoardProps {
     sort: SignalSortMode;
   };
   confirmedIds: Record<string, boolean>;
+  normalizedIds: Record<string, boolean>;
   onChangeFilter: (patch: Partial<SignalBoardProps['filters']>) => void;
   onClearFilters: () => void;
   onSelectSignal: (id: string) => void;
   onQuickConfirm: (signal: EnrichedSignal) => Promise<void>;
+  onQuickNormalize: (signal: EnrichedSignal) => Promise<void>;
   onGoRegister: (portalId?: string) => void;
   onOpenEmergency: () => void;
   onGoPortals: () => void;
@@ -39,6 +43,12 @@ const POST_TYPE_META: Record<PostType, { label: string; badgeClass: string }> = 
   COBRANCA_BAIRRO: { label: '📢 Cobrança no Bairro', badgeClass: 'post-pill-demand' },
   NOTICIA_PORTAL: { label: '📰 Aviso do Portal', badgeClass: 'post-pill-news' },
   CONQUISTA: { label: '✅ Conquista do Bairro', badgeClass: 'post-pill-victory' }
+};
+
+const VERIFICATION_META: Record<VerificationStatus, { label: string; badgeClass: string }> = {
+  RELATO_INICIAL: { label: '🟡 Relato inicial', badgeClass: 'verif-initial' },
+  CONFIRMADO_COMUNIDADE: { label: '🟢 Confirmado pela comunidade', badgeClass: 'verif-confirmed' },
+  CONTESTADO_NORMALIZADO: { label: '⚠️ Normalizou / Contestado', badgeClass: 'verif-contested' }
 };
 
 function formatRelativeTime(iso: string): string {
@@ -60,17 +70,21 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
   loading,
   portals,
   municipalities,
+  exportCsvUrl,
   filters,
   confirmedIds,
+  normalizedIds,
   onChangeFilter,
   onClearFilters,
   onSelectSignal,
   onQuickConfirm,
+  onQuickNormalize,
   onGoRegister,
   onOpenEmergency,
   onGoPortals
 }) => {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [normalizingId, setNormalizingId] = useState<string | null>(null);
 
   const hasActiveFilters = Boolean(
     filters.portalId || filters.postType || filters.ibgeCode || filters.search.trim()
@@ -85,6 +99,16 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
       await onQuickConfirm(signal);
     } finally {
       setConfirmingId(null);
+    }
+  };
+
+  const handleNormalizeClick = async (signal: EnrichedSignal) => {
+    if (normalizedIds[signal.id] || signal.status === 'RESOLVIDO') return;
+    setNormalizingId(signal.id);
+    try {
+      await onQuickNormalize(signal);
+    } finally {
+      setNormalizingId(null);
     }
   };
 
@@ -143,16 +167,17 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
       <div className="timeline-layout">
         {/* Main Feed Column */}
         <div className="timeline-main">
-          {/* Quick Composer Prompt */}
           <div className="composer-prompt">
             <div>
               <div className="composer-prompt-title">
-                {selectedPortal ? `${selectedPortal.name} (${selectedPortal.handle})` : 'O que está acontecendo no seu bairro agora?'}
+                {selectedPortal
+                  ? `${selectedPortal.name} (${selectedPortal.handle})`
+                  : 'O que está acontecendo no seu bairro agora?'}
               </div>
               <div className="helper-text">
                 {selectedPortal
                   ? selectedPortal.tagline
-                  : 'Envie um alerta de rua, transporte ou cobrança anônima — sem cadastro e sem dados pessoais.'}
+                  : 'Envie um alerta de rua, transporte ou aviso anônimo — sem cadastro e sem dados pessoais.'}
               </div>
             </div>
             <button
@@ -165,7 +190,6 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
             </button>
           </div>
 
-          {/* Post Type Pills + Compact Search & Sort */}
           <div className="feed-controls">
             <div className="post-type-pills" role="tablist" aria-label="Filtrar por tipo de publicação">
               <button
@@ -217,7 +241,7 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
                 id="filter-search"
                 type="search"
                 className="input"
-                placeholder="Buscar bairro, estação, portal ou assunto..."
+                placeholder="Buscar bairro, estação ou assunto (com ou sem acento)..."
                 value={filters.search}
                 onChange={(e) => onChangeFilter({ search: e.target.value })}
               />
@@ -265,7 +289,6 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
             </div>
           )}
 
-          {/* Feed Stream */}
           {loading ? (
             <div className="state-card" role="status" aria-live="polite">
               <h3>Atualizando timeline...</h3>
@@ -294,16 +317,23 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
           ) : (
             <section className="feed-stream" aria-label="Timeline comunitária">
               {items.map((signal) => {
-                const postMeta = POST_TYPE_META[signal.postType] || POST_TYPE_META.COBRANCA_BAIRRO;
+                const postMeta = signal.isStaleAlert
+                  ? { label: `🕒 Alerta anterior (${signal.sla.daysOpen}d)`, badgeClass: 'post-pill-stale' }
+                  : POST_TYPE_META[signal.postType] || POST_TYPE_META.COBRANCA_BAIRRO;
+                const verifMeta = VERIFICATION_META[signal.verificationStatus] || VERIFICATION_META.RELATO_INICIAL;
                 const alreadyConfirmed = Boolean(confirmedIds[signal.id]);
+                const alreadyNormalized = Boolean(normalizedIds[signal.id]);
+
                 const reminderClass =
                   signal.sla.reminderStatus === 'RESOLVIDO'
                     ? 'reminder-resolved'
-                    : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
-                      ? 'reminder-urgent'
-                      : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
-                        ? 'reminder-waiting'
-                        : 'reminder-none';
+                    : signal.sla.isInformationalOnly && signal.protocolTracking.confirmedStage === 0
+                      ? 'reminder-info'
+                      : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
+                        ? 'reminder-urgent'
+                        : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
+                          ? 'reminder-waiting'
+                          : 'reminder-none';
 
                 return (
                   <article key={signal.id} className="feed-card">
@@ -327,6 +357,9 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
 
                       <div className="badge-row">
                         <span className={`post-pill ${postMeta.badgeClass}`}>{postMeta.label}</span>
+                        {signal.status !== 'RESOLVIDO' && (
+                          <span className={`verif-pill ${verifMeta.badgeClass}`}>{verifMeta.label}</span>
+                        )}
                         {signal.isSyntheticDemo && <span className="badge badge-demo">DEMO</span>}
                       </div>
                     </header>
@@ -343,16 +376,25 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
                       <h2 className="feed-headline">{signal.headline}</h2>
                       <p className="feed-desc">{signal.description}</p>
 
-                      {signal.evidence?.type === 'IMAGEM_AMBIENTE' && signal.evidence.dataUrl && (
+                      {signal.status === 'RESOLVIDO' && signal.resolutionEvidence?.dataUrl ? (
                         <img
-                          src={signal.evidence.dataUrl}
-                          alt={signal.evidence.caption}
+                          src={signal.resolutionEvidence.dataUrl}
+                          alt={signal.resolutionEvidence.caption}
                           className="feed-photo"
                         />
+                      ) : (
+                        signal.evidence?.type === 'IMAGEM_AMBIENTE' &&
+                        signal.evidence.dataUrl && (
+                          <img
+                            src={signal.evidence.dataUrl}
+                            alt={signal.evidence.caption}
+                            className="feed-photo"
+                          />
+                        )
                       )}
                     </div>
 
-                    {/* Honest 1-line Reminder Strip */}
+                    {/* Honest 1-line Reminder / Portal Notice Strip */}
                     <div className={`reminder-strip ${reminderClass}`}>
                       <span>
                         {signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
@@ -361,29 +403,54 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
                             ? '⏳ '
                             : signal.sla.reminderStatus === 'RESOLVIDO'
                               ? '✅ '
-                              : '📌 '}
+                              : signal.sla.isInformationalOnly
+                                ? '📰 '
+                                : '📌 '}
                         {signal.sla.reminderHeadline}
+                        {signal.protocolTracking.externalProtocolCode && (
+                          <>
+                            {' '}
+                            · <strong className="mono">Protocolo: {signal.protocolTracking.externalProtocolCode}</strong>
+                          </>
+                        )}
                       </span>
                     </div>
 
                     <footer className="feed-card-actions">
                       {signal.status !== 'RESOLVIDO' ? (
-                        <button
-                          id={`btn-quick-confirm-${signal.id}`}
-                          type="button"
-                          className={`feed-action-btn ${alreadyConfirmed ? 'confirmed' : ''}`}
-                          onClick={() => void handleConfirmClick(signal)}
-                          disabled={alreadyConfirmed || confirmingId === signal.id}
-                        >
-                          {confirmingId === signal.id
-                            ? 'Confirmando...'
-                            : alreadyConfirmed
-                              ? `✓ Você confirmou (${signal.corroborationCount})`
-                              : `👍 Também vi (${signal.corroborationCount})`}
-                        </button>
+                        <>
+                          <button
+                            id={`btn-quick-confirm-${signal.id}`}
+                            type="button"
+                            className={`feed-action-btn ${alreadyConfirmed ? 'confirmed' : ''}`}
+                            onClick={() => void handleConfirmClick(signal)}
+                            disabled={alreadyConfirmed || confirmingId === signal.id}
+                          >
+                            {confirmingId === signal.id
+                              ? '...'
+                              : alreadyConfirmed
+                                ? `✓ Confirmado (${signal.corroborationCount})`
+                                : `👍 Ainda está (${signal.corroborationCount})`}
+                          </button>
+
+                          <button
+                            id={`btn-quick-normalize-${signal.id}`}
+                            type="button"
+                            className={`feed-action-btn ${alreadyNormalized ? 'normalized' : ''}`}
+                            onClick={() => void handleNormalizeClick(signal)}
+                            disabled={alreadyNormalized || normalizingId === signal.id}
+                            title="Sinalizar que a situação já normalizou ou contestar possível boato"
+                          >
+                            {normalizingId === signal.id
+                              ? '...'
+                              : alreadyNormalized
+                                ? `✓ Sinalizado (${signal.normalizationsCount})`
+                                : `✅ Normalizou (${signal.normalizationsCount})`}
+                          </button>
+                        </>
                       ) : (
                         <span className="feed-action-static">
-                          🎉 {signal.corroborationCount} morador(es) apoiaram
+                          🎉 {signal.corroborationCount} morador(es) apoiaram esta conquista
                         </span>
                       )}
 
@@ -419,7 +486,7 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
         </div>
 
         {/* Clean Right Sidebar */}
-        <aside className="timeline-rail" aria-label="Resumo da rede e ajuda rápida">
+        <aside className="timeline-rail" aria-label="Resumo da rede, bairros em alerta e ajuda rápida">
           <div className="panel rail-card">
             <h3 className="rail-title">Resumo da Rede</h3>
             <div className="rail-stats">
@@ -429,27 +496,63 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
               </div>
               <div className="rail-stat warn">
                 <strong>{summary ? summary.overdueSignals : '—'}</strong>
-                <span>Lembretes ativos</span>
+                <span>Lembretes</span>
               </div>
               <div className="rail-stat win">
                 <strong>{summary ? summary.resolvedSignals : '—'}</strong>
                 <span>Conquistas</span>
               </div>
             </div>
+            <a
+              id="btn-export-open-csv"
+              href={exportCsvUrl}
+              download="a-voz-do-povo-dados-abertos.csv"
+              className="btn btn-secondary btn-sm"
+              style={{ width: '100%', marginTop: '10px' }}
+            >
+              📥 Exportar Dados Abertos (CSV)
+            </a>
           </div>
+
+          {summary && summary.topZones && summary.topZones.length > 0 && (
+            <div className="panel rail-card">
+              <h3 className="rail-title">Bairros em foco</h3>
+              <ul className="zone-rank-list">
+                {summary.topZones.map((z) => (
+                  <li key={`${z.municipalityName}-${z.zone}`}>
+                    <button
+                      type="button"
+                      className="zone-rank-btn"
+                      onClick={() => onChangeFilter({ search: z.zone.split('—')[0].trim() })}
+                    >
+                      <span>
+                        <strong>{z.zone}</strong>
+                        <small>
+                          {z.municipalityName}/{z.uf}
+                        </small>
+                      </span>
+                      <span className="zone-rank-counts">
+                        {z.activeCount > 0 && <em className="z-active">{z.activeCount} aberto(s)</em>}
+                        {z.resolvedCount > 0 && <em className="z-win">{z.resolvedCount} vitória</em>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="panel rail-card">
             <h3 className="rail-title">Como funciona o lembrete real</h3>
             <ol className="rail-steps">
               <li>
-                <strong>Seguidor ou portal publica</strong> na timeline sem cadastro e sem expor dados pessoais.
+                <strong>Seguidor ou portal publica</strong> sem cadastro e sem dados pessoais.
               </li>
               <li>
-                <strong>Alguém protocolou no 156/PM?</strong> Marca no post com 1 clique — o sistema não inventa
-                andamento automático.
+                <strong>Comunidade valida:</strong> <em>Ainda está</em> × <em>Normalizou</em> (anti-boato).
               </li>
               <li>
-                <strong>Passou do prazo sem retorno?</strong> Acende o lembrete com texto pronto para cobrar o
+                <strong>Protocolou no 156/PM?</strong> Marca no post (com nº opcional) para ativar o lembrete do
                 próximo órgão.
               </li>
             </ol>

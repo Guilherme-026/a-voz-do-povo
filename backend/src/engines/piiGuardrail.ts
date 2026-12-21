@@ -29,7 +29,7 @@ const PII_RULES: PiiRule[] = [
   },
   {
     type: 'PLACA_VEICULO',
-    regex: /\b[A-Z]{3}-\d{4}\b|\b[A-Z]{3}\d[A-Z]\d{2}\b/,
+    regex: /\b[A-Z]{3}-\d{4}\b|\b[A-Z]{3}\d[A-Z]\d{2}\b/i,
     message: 'Possível placa de veículo detectada. Descreva apenas a condição do espaço público, sem identificar veículos individuais.'
   },
   {
@@ -39,8 +39,17 @@ const PII_RULES: PiiRule[] = [
   },
   {
     type: 'ENDERECO_RESIDENCIAL',
-    regex: /\b(?:n\.?[º°]\s*\d{1,5}|n\.\s*\d{1,5}|n[uú]mero\s+\d{1,5}|apto\.?\s*\d+|apartamento\s+\d+|casa\s+\d+)\b/i,
-    message: 'Número residencial ou de apartamento detectado. Use apenas referências públicas (ex.: esquina, praça, ponto de ônibus ou entorno escolar).'
+    regex:
+      /\b(?:n\.?[º°]\s*\d{1,5}|n\.\s*\d{1,5}|n[uú]mero\s+\d{1,5}|apto\.?\s*\d+|apartamento\s+\d+|casa\s+\d+)\b|\b(?:rua|r\.|av\.|avenida|travessa|alameda|viela|estrada)\s+[a-zà-ú0-9\s.'-]{2,45},\s*\d{1,5}\b/i,
+    message:
+      'Número residencial ou de apartamento detectado. Use apenas referências públicas (ex.: esquina, praça, ponto de ônibus ou entorno escolar).'
+  },
+  {
+    type: 'ACUSACAO_PESSOAL',
+    regex:
+      /\b(?:chamado|chamada|conhecido\s+como|vulgo|apelido\s+de?)\s+[a-zà-ú]{3,}\b|\b(?:mora\s+(?:na|no|em)\s+(?:frente|casa|rua|av|avenida|esquina))\b/i,
+    message:
+      'Possível identificação ou acusação nominal de pessoa detectada. Para proteger privacidade e evitar exposição de inocentes, relate apenas o problema no espaço público.'
   }
 ];
 

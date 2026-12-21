@@ -9,6 +9,14 @@ import {
   SignalStatus
 } from '../types/domain';
 
+const evidenceInputSchema = z.object({
+  type: z.enum(['IMAGEM_AMBIENTE', 'LINK_PUBLICO']),
+  base64DataUrl: z.string().optional(),
+  publicUrl: z.string().optional(),
+  caption: z.string().min(5, 'Descreva brevemente o que a evidência mostra.').max(200),
+  impersonalConfirmation: z.boolean()
+});
+
 const createSignalSchema = z
   .object({
     portalId: z.string().min(2).max(80).optional(),
@@ -44,15 +52,7 @@ const createSignalSchema = z
       .string()
       .min(15, 'Descreva brevemente a condição territorial observada (mínimo 15 caracteres).')
       .max(800, 'Descrição deve ter no máximo 800 caracteres.'),
-    evidence: z
-      .object({
-        type: z.enum(['IMAGEM_AMBIENTE', 'LINK_PUBLICO']),
-        base64DataUrl: z.string().optional(),
-        publicUrl: z.string().optional(),
-        caption: z.string().min(5, 'Descreva brevemente o que a evidência mostra.').max(200),
-        impersonalConfirmation: z.boolean()
-      })
-      .optional()
+    evidence: evidenceInputSchema.optional()
   })
   .refine((data) => Boolean(data.ibgeCode || data.customMunicipality), {
     message: 'Selecione um município da lista ou informe o nome e UF de qualquer município brasileiro.',
@@ -64,9 +64,15 @@ const corroborateSchema = z.object({
   contextNote: z.string().max(300, 'Observação deve ter no máximo 300 caracteres.').optional()
 });
 
+const normalizeSchema = z.object({
+  reason: z.enum(['JA_NORMALIZOU', 'POSSIVEL_BOATO']),
+  note: z.string().max(300, 'Observação deve ter no máximo 300 caracteres.').optional()
+});
+
 const protocolCheckinSchema = z.object({
   stage: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   channelName: z.string().max(120).optional(),
+  externalProtocolCode: z.string().max(60).optional(),
   note: z
     .string()
     .min(5, 'Descreva rapidamente onde foi protocolado (ex.: aberto no SP156 hoje).')
@@ -86,7 +92,8 @@ const updateStatusSchema = z.object({
   publicNote: z
     .string()
     .min(8, 'Informe uma justificativa pública curta para a trilha de auditoria (mínimo 8 caracteres).')
-    .max(400)
+    .max(400),
+  afterEvidence: evidenceInputSchema.optional()
 });
 
 function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<void>) {
@@ -95,13 +102,23 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
   };
 }
 
+function resolveAnonymousSessionKey(req: Request): string {
+  const headerToken = req.header('x-avp-session');
+  if (headerToken && headerToken.trim().length >= 6) {
+    return `sess:${headerToken.trim().slice(0, 80)}`;
+  }
+  const forwarded = req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  const ip = forwarded || req.ip || 'anonymous';
+  return `ip:${ip}`;
+}
+
 export function createApiRouter(service: SignalService): Router {
   const router = Router();
 
   router.get('/', (_req, res) => {
     res.json({
       name: 'A Voz do Povo — Central Comunitária de Portais de Bairro e Lembrete Real de Cobrança',
-      version: '2.0.0',
+      version: '2.1.0',
       hackathon: 'Hackathon de Natal — Papo de Dev RJ 2026 (Segurança Pública)',
       disclaimer:
         'Projeto cívico demonstrativo sem coleta de dados pessoais. Não substitui canais oficiais de emergência (190 / 180 / 181).',
@@ -111,11 +128,13 @@ export function createApiRouter(service: SignalService): Router {
         'GET /api/catalog/municipalities',
         'GET /api/catalog/categories',
         'GET /api/indicators?ibgeCode=3550308',
-        'GET /api/signals?portalId=&postType=&ibgeCode=&category=&sphere=&status=&search=&sort=recentes|populares|cobranca',
+        'GET /api/signals?portalId=&postType=&ibgeCode=&zone=&category=&sphere=&status=&search=&sort=recentes|populares|cobranca',
+        'GET /api/signals/export?format=csv',
         'GET /api/signals/similar?ibgeCode=&municipalityName=&zone=&category=',
         'POST /api/signals',
         'GET /api/signals/:id',
         'POST /api/signals/:id/corroborate',
+        'POST /api/signals/:id/normalize',
         'POST /api/signals/:id/protocol-checkin',
         'PATCH /api/signals/:id/status',
         'GET /api/signals/:id/dossier?format=json|markdown',
@@ -131,7 +150,7 @@ export function createApiRouter(service: SignalService): Router {
       res.json({
         status: 'ok',
         service: 'a-voz-do-povo-api',
-        version: '2.0.0',
+        version: '2.1.0',
         storageMode: service.getStorageMode(),
         timestamp: new Date().toISOString(),
         privacyMode: 'ZERO_PII_GUARDRAIL_ACTIVE',
@@ -182,6 +201,25 @@ export function createApiRouter(service: SignalService): Router {
           'Cada indicador declara explicitamente seu escopo (MUNICIPAL, ESTADUAL ou NACIONAL), unidade e fonte oficial. Não atribua causalidade isolada a partir de um único número.',
         items
       });
+    })
+  );
+
+  router.get(
+    '/signals/export',
+    asyncHandler(async (req, res) => {
+      const csv = await service.exportSignalsCsv({
+        portalId: typeof req.query.portalId === 'string' && req.query.portalId ? req.query.portalId : undefined,
+        postType:
+          typeof req.query.postType === 'string' && req.query.postType
+            ? (req.query.postType as PostType)
+            : undefined,
+        ibgeCode: typeof req.query.ibgeCode === 'string' && req.query.ibgeCode ? req.query.ibgeCode : undefined,
+        zone: typeof req.query.zone === 'string' && req.query.zone ? req.query.zone : undefined,
+        search: typeof req.query.search === 'string' ? req.query.search : undefined
+      });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="a-voz-do-povo-dados-abertos.csv"');
+      res.send(csv);
     })
   );
 
@@ -291,7 +329,38 @@ export function createApiRouter(service: SignalService): Router {
         return;
       }
 
-      const updated = await service.corroborateSignal(String(req.params.id), parsed.data);
+      const updated = await service.corroborateSignal(
+        String(req.params.id),
+        parsed.data,
+        resolveAnonymousSessionKey(req)
+      );
+      res.json(updated);
+    })
+  );
+
+  router.post(
+    '/signals/:id/normalize',
+    asyncHandler(async (req, res) => {
+      const parsed = normalizeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Dados inválidos para sinalizar normalização ou contestação.',
+            details: parsed.error.issues.map((issue) => ({
+              field: issue.path.join('.'),
+              message: issue.message
+            }))
+          }
+        });
+        return;
+      }
+
+      const updated = await service.normalizeOrContestSignal(
+        String(req.params.id),
+        parsed.data,
+        resolveAnonymousSessionKey(req)
+      );
       res.json(updated);
     })
   );
@@ -337,7 +406,11 @@ export function createApiRouter(service: SignalService): Router {
         return;
       }
 
-      const updated = await service.updateSignalStatus(String(req.params.id), parsed.data);
+      const updated = await service.updateSignalStatus(
+        String(req.params.id),
+        parsed.data,
+        resolveAnonymousSessionKey(req)
+      );
       res.json(updated);
     })
   );

@@ -20,6 +20,7 @@ import { EmergencyModal } from './components/EmergencyModal';
 type ActiveTab = 'board' | 'portals' | 'register' | 'official' | 'detail';
 
 const CONFIRMED_STORAGE_KEY = 'avp_confirmed_signals_v1';
+const NORMALIZED_STORAGE_KEY = 'avp_normalized_signals_v1';
 
 const EMPTY_FILTERS = {
   portalId: '',
@@ -29,9 +30,9 @@ const EMPTY_FILTERS = {
   sort: 'recentes' as SignalSortMode
 };
 
-function loadConfirmedMap(): Record<string, boolean> {
+function loadMapFromStorage(key: string): Record<string, boolean> {
   try {
-    const raw = window.localStorage.getItem(CONFIRMED_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return {};
     return JSON.parse(raw) as Record<string, boolean>;
   } catch {
@@ -61,7 +62,12 @@ export const App: React.FC = () => {
     Array<{ id: string; protocolCode: string; locationReference: string; corroborationCount: number }>
   >([]);
 
-  const [confirmedIds, setConfirmedIds] = useState<Record<string, boolean>>(() => loadConfirmedMap());
+  const [confirmedIds, setConfirmedIds] = useState<Record<string, boolean>>(() =>
+    loadMapFromStorage(CONFIRMED_STORAGE_KEY)
+  );
+  const [normalizedIds, setNormalizedIds] = useState<Record<string, boolean>>(() =>
+    loadMapFromStorage(NORMALIZED_STORAGE_KEY)
+  );
   const [showEmergency, setShowEmergency] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
@@ -70,6 +76,18 @@ export const App: React.FC = () => {
       const next = { ...prev, [id]: true };
       try {
         window.localStorage.setItem(CONFIRMED_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const markNormalized = useCallback((id: string) => {
+    setNormalizedIds((prev) => {
+      const next = { ...prev, [id]: true };
+      try {
+        window.localStorage.setItem(NORMALIZED_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore storage quota errors
       }
@@ -203,6 +221,22 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleQuickNormalize = async (signal: EnrichedSignal) => {
+    if (normalizedIds[signal.id]) return;
+    try {
+      const updated = await api.normalizeSignal(signal.id, {
+        reason: 'JA_NORMALIZOU'
+      });
+      markNormalized(signal.id);
+      setSignals((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      if (selectedSignal?.id === updated.id) {
+        setSelectedSignal(updated);
+      }
+    } catch (err) {
+      setGlobalError(err instanceof ApiClientError ? err.message : 'Não foi possível sinalizar agora.');
+    }
+  };
+
   const handleSignalCreated = (
     signal: EnrichedSignal,
     similar: Array<{ id: string; protocolCode: string; locationReference: string; corroborationCount: number }>
@@ -219,6 +253,8 @@ export const App: React.FC = () => {
     setSelectedSignal(updated);
     setSignals((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
   };
+
+  const exportCsvUrl = api.getExportCsvUrl(filters);
 
   return (
     <div>
@@ -324,12 +360,15 @@ export const App: React.FC = () => {
             loading={loadingBoard}
             portals={portals}
             municipalities={municipalities}
+            exportCsvUrl={exportCsvUrl}
             filters={filters}
             confirmedIds={confirmedIds}
+            normalizedIds={normalizedIds}
             onChangeFilter={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
             onClearFilters={() => setFilters(EMPTY_FILTERS)}
             onSelectSignal={handleOpenSignal}
             onQuickConfirm={handleQuickConfirm}
+            onQuickNormalize={handleQuickNormalize}
             onGoRegister={handleGoRegister}
             onOpenEmergency={() => setShowEmergency(true)}
             onGoPortals={() => handleGoTab('portals')}
@@ -365,7 +404,9 @@ export const App: React.FC = () => {
             signal={selectedSignal}
             similarHint={similarHint}
             alreadyConfirmed={Boolean(confirmedIds[selectedSignal.id])}
+            alreadyNormalized={Boolean(normalizedIds[selectedSignal.id])}
             onMarkConfirmed={markConfirmed}
+            onMarkNormalized={markNormalized}
             onUpdated={handleSignalUpdated}
             onBack={() => handleGoTab('board')}
             onSelectOther={handleOpenSignal}
