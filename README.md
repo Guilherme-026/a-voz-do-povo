@@ -99,7 +99,7 @@ cd backend
 npm test
 ```
 
-Valida 7 suítes completas cobrindo PII Guardrail (incluindo placas minúsculas, `Rua X, 245` e anti-linchamento), remoção de EXIF + integridade SHA-256, motor De/Para, confiabilidade, lembrete real de protocolo sequencial, anti-spam `429`, anti-sabotagem 2/2, CSV e paginação `limit`/`offset` sem N+1.
+Valida 7 suítes completas cobrindo PII Guardrail (incluindo placas minúsculas, `Rua X, 245` e anti-linchamento), remoção de EXIF + integridade SHA-256, motor De/Para, confiabilidade, lembrete real de protocolo sequencial, anti-spam `429`, anti-sabotagem 2/2, CSV, paginação `limit`/`offset` sem N+1 e webhook WhatsApp (`GET/POST /api/webhooks/whatsapp`, incluindo challenge Meta, cidades fora do catálogo como Poá/SP, bloqueio PII e redirecionamento `190`).
 
 ### 3. Front-end (React + TypeScript + Vite + PWA)
 ```bash
@@ -121,8 +121,8 @@ npm run build
 Para conferir o percurso principal da entrega em poucos minutos na aplicação publicada:
 
 1. **Verifique a interface M3, separação de dados e modo noturno:** na timeline inicial, alterne entre **Claro** e **🌙 Noturno**, observe o selo **`DEMO`** nos exemplos sintéticos, o ranking **Bairros em foco**, o botão **📥 Exportar Dados Abertos (CSV)** e o botão **🚨 Emergência** (190/180/181).
-2. **Teste o fluxo de publicação + De/Para + EXIF/SHA-256:** clique em **+ Publicar**, escolha um portal e qualquer município brasileiro (ou cidade fora do catálogo), preencha uma descrição impessoal e anexe opcionalmente uma foto ilustrativa. Observe a classificação automática do órgão responsável (**Município** vs. **Estado**), remoção de EXIF e geração do **hash SHA-256**.
-3. **Teste o bloqueio Zero-PII e anti-linchamento (`HTTP 422`):** tente publicar texto contendo CPF, telefone, placa (`abc-1234`), endereço com número (`Rua das Flores, 245`) ou acusação nominal contra um vizinho — o servidor bloqueia explicitamente a requisição.
+2. **Teste o Bot "💬 Mande no Zap" (Webhook WhatsApp + Zero-PII + 190):** clique em **💬 Mande no Zap**, teste o botão **`🛡️ Testar bloqueio CPF/placa`** (o bot recusa sem salvar nada), digite `"Socorro tem tiroteio agora"` (o bot redireciona imediatamente para `190/180/192`) e experimente enviar um relato informal ou falar no microfone 🎙️ para ver o Back-End extrair cidade, bairro, categoria e órgão automaticamente.
+3. **Teste o formulário completo + De/Para + EXIF/SHA-256:** clique em **+ Publicar**, escolha um portal e qualquer município brasileiro (ou cidade fora do catálogo), preencha uma descrição impessoal e anexe opcionalmente uma foto ilustrativa. Observe a classificação automática do órgão responsável (**Município** vs. **Estado**), remoção de EXIF e geração do **hash SHA-256**.
 4. **Teste validação comunitária + Lembrete Real + Dossiê:** em um card da timeline, clique em **`👍 Ainda está`** ou **`✅ Normalizou`**, abra **`💬 Vozes · Cobrar`**, confira o lembrete honesto de protocolo (sem escalonamento automático falso), registre uma confirmação de protocolo com código opcional (ex.: `SP156-2026-001`) e abra o **Dossiê / Texto pronto para copiar**.
 5. **Teste filtros, busca sem acento e estado vazio:** busque `"Brasilandia"` (sem acento) para conferir o casamento normalizado e depois digite um termo inexistente para validar o estado vazio explicativo.
 
@@ -163,7 +163,7 @@ frontend/                           # PWA React + TypeScript + Material Design 3
 ## Documentação complementar
 
 - [Entendimento do projeto (`docs/perguntas-projeto.md`)](docs/perguntas-projeto.md): respostas às quatro perguntas obrigatórias (motivação, impacto social, funcionamento e pitch) e bibliografia completa (`B1`–`B11`).
-- [Roadmap de escalonamento (`docs/roadmap-escala.md`)](docs/roadmap-escala.md): plano detalhado de evolução territorial, institucional e técnica para as próximas versões (`v2.4`, `v3.0` e `v4.0`).
+- [Roadmap de escalonamento (`docs/roadmap-escala.md`)](docs/roadmap-escala.md): plano detalhado de evolução territorial, institucional e técnica conforme o aumento de usuários (`v2.4`, `v3.0` e `v4.0`).
 
 ## Limitações e roadmap de escala
 
@@ -171,17 +171,22 @@ frontend/                           # PWA React + TypeScript + Material Design 3
 - Os sinais comunitários pré-carregados e os portais de exemplo são **dados sintéticos** (`DEMO`) criados para demonstrar o fluxo completo sem expor ocorrências ou pessoas reais.
 - O armazenamento de evidências visuais leves higienizadas usa o próprio Firestore dentro do Starter Tier gratuito, sem pipeline de visão computacional para desfoque automático (*auto-blur*) de rostos/placas.
 - O Bot **Zap do Bairro** roda com simulador web interativo e webhook já pronto no padrão oficial da Meta, sem chip/número WhatsApp Business pago ativo nesta versão.
+- A integração automática com o feed do Instagram de portais comunitários parceiros é uma evolução planejada para pós-MVP (exige aprovação OAuth da Meta junto a páginas parceiras reais).
 - O sistema não se integra diretamente aos bancos internos de prefeituras ou polícias (que não são abertos ao público), atuando de forma honesta como **central comunitária + guia/lembrete real de protocolo**.
 - Os indicadores oficiais agregados servem como contexto territorial e não permitem atribuir causalidade isolada a uma ação individual.
 
-### Escalonamento para próximas versões *(detalhado em [`docs/roadmap-escala.md`](docs/roadmap-escala.md))*
-- **`v2.4` — Escala Operacional (30 dias):** paginação por cursor e índices compostos no Firestore, contadores agregados server-side por portal, migração de fotos para Object Storage + CDN com **desfoque automático (*auto-blur*)** de rostos/placas e sincronização dos **5.570 municípios via API do IBGE**.
-- **`v3.0` — Rede Viva de Portais Parceiros (60–90 dias):** ativação de número oficial na **Meta WhatsApp Cloud API** (reaproveitando o webhook `GET/POST /api/webhooks/whatsapp`) com transcrição automática de áudios reais (Whisper/STT) e ponte via **Instagram Graph API / Webhooks** para portais comunitários parceiros autorizados.
-- **`v4.0` — Ecossistema Cívico Nacional (6+ meses):** mapa territorial anônimo por células/clusters (*k-anonymity*, sem endereço residencial), **API pública aberta + webhooks de saída** para prefeituras/CONSEGs/MP/universidades e **kit *config-driven* de replicação municipal** sem reescrever o sistema.
+### Ideias para implementar com o aumento de usuários *(detalhado em [`docs/roadmap-escala.md`](docs/roadmap-escala.md))*
+- **`v2.4` (500–5 mil usuários — Escala Operacional):** paginação por cursor e índices compostos no Firestore, contadores agregados server-side por portal, **clusterização automática de relatos duplicados** no mesmo ponto, Object Storage + CDN com **desfoque automático (*auto-blur*)** de rostos/placas e sincronização dos **5.570 municípios via API do IBGE**.
+- **`v3.0` (5 mil–50 mil usuários — Rede Viva de Portais Parceiros):**
+  - **Sincronização automática do Feed do Instagram de portais parceiros** (*Instagram Graph API + Webhooks* via OAuth): sempre que uma página de bairro/transporte publicar um alerta recebido dos seguidores no Instagram, o Back-End captura a postagem, aplica o `PII Guardrail` e o `Motor De/Para` e atualiza a timeline do **A Voz do Povo** sem trabalho dobrado.
+  - **WhatsApp oficial (Meta Cloud API) com transcrição de áudio real (Whisper/STT)** plugado no webhook `GET/POST /api/webhooks/whatsapp` já pronto.
+  - **Notificações anônimas por bairro/trajeto** via Web Push no PWA (sem conta nem e-mail) + curadoria federada para CONSEGs e portais verificados.
+- **`v4.0` (50 mil+ usuários — Ecossistema Cívico Nacional):** mapa territorial anônimo por células/clusters (*k-anonymity*, sem endereço residencial), **API pública aberta + webhooks de saída** para prefeituras/CONSEGs/MP/imprensa e **kit *config-driven* de replicação municipal** sem reescrever o sistema.
 
 ## Materiais complementares
 
 - **Diagrama de fluxo e proposta de valor:** [diagrama-a-voz-do-povo.png](docs/imagens/diagrama-a-voz-do-povo.png)
 - **Interface Material Design 3 — Modo Claro:** [tela-timeline-claro.png](docs/imagens/tela-timeline-claro.png)
 - **Interface Material Design 3 — Modo Noturno:** [tela-timeline-noturno.png](docs/imagens/tela-timeline-noturno.png)
+- **Bot comunitário Zap do Bairro:** [tela-zap-do-bairro.png](docs/imagens/tela-zap-do-bairro.png)
 - **Roadmap detalhado de escalonamento:** [roadmap-escala.md](docs/roadmap-escala.md)
