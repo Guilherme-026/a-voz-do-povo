@@ -71,26 +71,23 @@ export function generateAccountabilityDossier(
     ? 'DOCUMENTO DEMONSTRATIVO COM DADOS COMUNITÁRIOS SINTÉTICOS (Hackathon de Natal — Papo de Dev RJ 2026). Não representa ocorrência real nem substitui 190/180/181.'
     : 'Documento cívico gerado pelo A Voz do Povo (sem dados pessoais). Não substitui canais de emergência (190/180/181) nem boletim de ocorrência policial.';
 
-  const statusPrazoTexto =
-    signal.status === 'RESOLVIDO'
-      ? 'Resolvido'
-      : signal.sla.isOverdue
-        ? `Em atraso há ${signal.sla.overdueDays} dia(s) (aberto há ${signal.sla.daysOpen} dias; prazo de referência: ${signal.sla.slaDays} dias)`
-        : `Aberto há ${signal.sla.daysOpen} dia(s) (prazo de referência: ${signal.sla.slaDays} dias)`;
+  const statusPrazoTexto = signal.sla.reminderHeadline;
 
   const plainTextLines: string[] = [
     `SOLICITAÇÃO COLETIVA DE PROVIDÊNCIAS — PROTOCOLO ${signal.protocolCode}`,
     `${signal.isSyntheticDemo ? '[AVISO: REGISTRO DEMONSTRATIVO COM DADOS SINTÉTICOS]\n' : ''}`,
+    `Título: ${signal.headline}`,
+    `Portal / Canal: ${signal.portal.name} (${signal.portal.handle})`,
     `Município/UF: ${signal.municipalityName}/${signal.uf} (IBGE: ${signal.ibgeCode})`,
     `Bairro/Região: ${signal.zone}`,
     `Local de referência pública: ${signal.locationReference}`,
-    `Problema relatado: ${signal.dePara.categoryLabel} (Turno mais crítico: ${signal.shift})`,
+    `Problema relatado: ${signal.dePara.categoryLabel} (Horário mais crítico: ${signal.shift})`,
     `Descrição: ${signal.description}`,
     '',
     `QUEM DEVE AGIR: ${signal.dePara.primaryOrgan} (Esfera: ${signal.dePara.primarySphere})`,
     ...(signal.dePara.secondaryOrgan ? [`Apoio complementar: ${signal.dePara.secondaryOrgan}`] : []),
     `Motivo legal: ${signal.dePara.competencyExplanation}`,
-    `Situação do prazo: ${statusPrazoTexto}`,
+    `Situação real de cobrança: ${statusPrazoTexto}`,
     `Confirmações de moradores no local: ${signal.corroborationCount} pessoa(s) confirmaram a situação.`,
     ...(signal.evidence
       ? [
@@ -98,24 +95,21 @@ export function generateAccountabilityDossier(
         ]
       : []),
     '',
-    `PRÓXIMO PASSO DE COBRANÇA: ${nextStep.organ}`,
+    `PRÓXIMO PASSO SUGERIDO: ${nextStep.organ}`,
     `Orientação: ${nextStep.actionGuidance}`,
     `Canal oficial: ${nextStep.url}`,
     `Base legal: ${signal.dePara.legalBasis.join('; ')}`,
     '',
-    `Obs.: Este documento foi gerado sem coleta de dados pessoais pelo projeto cívico A Voz do Povo e não substitui atendimento policial de emergência (190 / 180 / 181).`
+    `Obs.: Este documento foi gerado sem coleta de dados pessoais pela central comunitária A Voz do Povo e não substitui atendimento policial de emergência (190 / 180 / 181).`
   ];
 
   const whatsappMessage = [
-    `📢 *Cobrança comunitária em ${signal.zone} (${signal.municipalityName}/${signal.uf})*`,
+    `📢 *${signal.portal.name}* — ${signal.zone} (${signal.municipalityName}/${signal.uf})`,
+    `*${signal.headline}*`,
     `Protocolo: ${signal.protocolCode}`,
-    `Problema: ${signal.dePara.categoryLabel} — ${signal.locationReference}.`,
-    `👥 *${signal.corroborationCount} morador(es)* já confirmaram este ponto.`,
-    signal.sla.isOverdue
-      ? `⏱️ Já são *${signal.sla.daysOpen} dias* aberto (${signal.sla.overdueDays} dias de atraso sobre o prazo de ${signal.sla.slaDays}d).`
-      : `⏱️ Aberto há *${signal.sla.daysOpen} dia(s)* (prazo de referência: ${signal.sla.slaDays}d).`,
-    `🏛️ Quem deve resolver: ${signal.dePara.primaryOrgan}.`,
-    `👉 Você também passa por aí? Confirme anonimamente (sem cadastro e sem dados pessoais) para fortalecer a cobrança!`
+    `👥 *${signal.corroborationCount} morador(es)* já confirmaram.`,
+    `📌 ${statusPrazoTexto}`,
+    `👉 Você também passa por aí? Confirme anonimamente (sem cadastro) na timeline!`
   ].join('\n');
 
   const lines: string[] = [

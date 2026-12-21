@@ -3,13 +3,16 @@ import { CorroborationRecord, TerritorialSignal } from '../types/domain';
 import { findMunicipalityByIbge } from './municipalities';
 import { classifySignalDePara } from '../engines/deParaEngine';
 
+function hoursAgoIso(hours: number): string {
+  return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+}
+
 function daysAgoIso(days: number): string {
-  const date = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  return date.toISOString();
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
 const SYNTHETIC_NOTE =
-  'DADO SINTÉTICO (DEMO): Registro fictício gerado para demonstrar o fluxo completo de classificação De/Para, corroboração, SLA e escalonamento no Hackathon de Natal — Papo de Dev RJ 2026. Não representa pessoa, endereço residencial ou ocorrência policial real.';
+  'DADO SINTÉTICO (DEMO): Publicação fictícia para demonstrar a timeline de portais comunitários e o lembrete real de cobrança no Hackathon de Natal — Papo de Dev RJ 2026.';
 
 export function buildSyntheticSeedData(): {
   signals: TerritorialSignal[];
@@ -36,40 +39,50 @@ export function buildSyntheticSeedData(): {
     verifiedAt
   });
 
-  const s1Created = daysAgoIso(24);
-  const s2Created = daysAgoIso(14);
-  const s3Created = daysAgoIso(5);
-  const s4Created = daysAgoIso(19);
-  const s5Created = daysAgoIso(28);
-  const s5Resolved = daysAgoIso(3);
-  const s6Created = daysAgoIso(12);
+  const s1Created = daysAgoIso(18);
+  const s2Created = hoursAgoIso(6);
+  const s3Created = hoursAgoIso(2);
+  const s4Created = daysAgoIso(12);
+  const s5Created = daysAgoIso(25);
+  const s5Resolved = daysAgoIso(2);
+  const s6Created = daysAgoIso(5);
 
   const signals: TerritorialSignal[] = [
     {
       id: 'sig_demo_sp_001',
       protocolCode: 'AVP-3550308-0001',
+      portalId: 'portal-zl-alerta',
+      postType: 'COBRANCA_BAIRRO',
+      authorRole: 'PORTAL_COMUNITARIO',
+      headline: 'Passarela da estação em Itaquera segue às escuras — protocolo no 156 passou do prazo',
       ibgeCode: sp.ibgeCode,
       municipalityName: sp.name,
       uf: sp.uf,
       zone: 'Zona Leste — Itaquera / Guaianases',
-      locationReference: 'Passarela e corredor de pedestres no acesso norte à estação de trem (ponto demonstrativo)',
+      locationReference: 'Passarela e corredor de pedestres no acesso norte à estação de trem (DEMO)',
       category: 'ILUMINACAO_PUBLICA',
       shift: 'NOITE',
       description:
-        'Sequência de postes apagados há semanas no trajeto de pedestres entre a estação e o ponto de ônibus. Moradores relatam baixa visibilidade após as 19h e desconhecimento sobre qual órgão acionar.',
+        'Seguidores enviaram novos relatos hoje à noite: sequência de postes continua apagada no trajeto entre a estação e o ponto de ônibus. Como o protocolo no 156 já passou de 10 dias sem troca das luminárias, o lembrete liberou a cobrança na Ouvidoria.',
       status: 'ESCALONAVEL',
+      protocolTracking: {
+        confirmedStage: 1,
+        lastConfirmedAt: daysAgoIso(14),
+        lastConfirmedChannel: 'Portal SP156 (Prefeitura)',
+        lastConfirmedNote: 'Moradores confirmaram abertura de chamado no SP156 há 14 dias sem troca das lâmpadas (DEMO).'
+      },
       corroborationCount: 7,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s1Created,
-      updatedAt: daysAgoIso(2),
+      updatedAt: hoursAgoIso(3),
       resolvedAt: null,
       resolutionSummary: null,
       dePara: classifySignalDePara('ILUMINACAO_PUBLICA', sp),
       evidence: makeLinkEvidence(
         'ev_demo_001',
         'https://repositorio.fgv.br/items/5c619ad4-d257-4d66-9e02-50e547cb017c',
-        'Referência técnica ilustrativa (DEMO) sobre impacto de iluminação pública em corredores noturnos.',
+        'Estudo público (FGV) sobre redução de vulnerabilidade com iluminação em corredores noturnos.',
         s1Created
       ),
       auditLog: [
@@ -77,96 +90,46 @@ export function buildSyntheticSeedData(): {
           id: 'aud_001_1',
           timestamp: s1Created,
           action: 'SINAL_CRIADO',
-          actorType: 'CIDADAO_ANONIMO',
-          summary: 'Sinal territorial anônimo registrado (DADO SINTÉTICO DEMO) e aprovado pelo PII Guardrail.'
+          actorType: 'PORTAL_COMUNITARIO',
+          summary: 'Publicado no canal Alerta Zona Leste SP (DEMO).'
         },
         {
           id: 'aud_001_2',
-          timestamp: s1Created,
-          action: 'DE_PARA_CLASSIFICADO',
-          actorType: 'MOTOR_SISTEMA',
-          summary: 'Classificado em CPTED-ILUM-01 → Esfera primária: MUNICIPIO (Prefeitura de São Paulo — Iluminação Pública).'
-        },
-        {
-          id: 'aud_001_3',
-          timestamp: daysAgoIso(12),
-          action: 'CORROBORACAO_COMUNITARIA',
+          timestamp: daysAgoIso(14),
+          action: 'PROTOCOLO_CONFIRMADO',
           actorType: 'CIDADAO_ANONIMO',
-          summary: 'Convergência atingida: 7 confirmações comunitárias no mesmo corredor.'
-        },
-        {
-          id: 'aud_001_4',
-          timestamp: daysAgoIso(2),
-          action: 'STATUS_ATUALIZADO',
-          actorType: 'MOTOR_SISTEMA',
-          summary: 'Prazo de 10 dias excedido sem retorno municipal — escalonamento liberado para Ouvidoria / Câmara / LAI.'
-        }
-      ]
-    },
-    {
-      id: 'sig_demo_sp_002',
-      protocolCode: 'AVP-3550308-0002',
-      ibgeCode: sp.ibgeCode,
-      municipalityName: sp.name,
-      uf: sp.uf,
-      zone: 'Zona Sul — Capão Redondo / Jardim Ângela',
-      locationReference: 'Entorno de escola pública municipal e ponto final de linha de ônibus (ponto demonstrativo)',
-      category: 'ENTORNO_ESCOLAR',
-      shift: 'NOITE',
-      description:
-        'Calçada sem poda de árvores bloqueando a iluminação do poste no entorno escolar no horário de saída do período noturno, com sensação de insegurança recorrente.',
-      status: 'PRAZO_VENCIDO',
-      corroborationCount: 4,
-      isSyntheticDemo: true,
-      syntheticOriginNote: SYNTHETIC_NOTE,
-      createdAt: s2Created,
-      updatedAt: daysAgoIso(1),
-      resolvedAt: null,
-      resolutionSummary: null,
-      dePara: classifySignalDePara('ENTORNO_ESCOLAR', sp),
-      evidence: null,
-      auditLog: [
-        {
-          id: 'aud_002_1',
-          timestamp: s2Created,
-          action: 'SINAL_CRIADO',
-          actorType: 'CIDADAO_ANONIMO',
-          summary: 'Sinal territorial anônimo registrado (DADO SINTÉTICO DEMO).'
-        },
-        {
-          id: 'aud_002_2',
-          timestamp: s2Created,
-          action: 'DE_PARA_CLASSIFICADO',
-          actorType: 'MOTOR_SISTEMA',
-          summary: 'Classificado em CPTED-ESC-02 → Prefeitura (Zeladoria/GCM) com articulação da Ronda Escolar estadual.'
-        },
-        {
-          id: 'aud_002_3',
-          timestamp: daysAgoIso(1),
-          action: 'STATUS_ATUALIZADO',
-          actorType: 'MOTOR_SISTEMA',
-          summary: 'Prazo prioritário de entorno escolar (7 dias) vencido — pronto para cobrança na Ouvidoria Municipal.'
+          summary: 'Protocolo real confirmado no Passo 1 (Portal SP156) há 14 dias (DEMO).'
         }
       ]
     },
     {
       id: 'sig_demo_sp_003',
       protocolCode: 'AVP-3550308-0003',
+      portalId: 'portal-olho-transporte',
+      postType: 'TRANSPORTE_VIA',
+      authorRole: 'SEGUIDOR_ANONIMO',
+      headline: 'Ponto de ônibus na saída do terminal na Brasilândia sem abrigo e sem luz na madrugada',
       ibgeCode: sp.ibgeCode,
       municipalityName: sp.name,
       uf: sp.uf,
       zone: 'Zona Norte — Brasilândia / Cachoeirinha',
-      locationReference: 'Corredor de parada de ônibus em avenida de acesso ao terminal (ponto demonstrativo)',
+      locationReference: 'Corredor de parada de ônibus em avenida de acesso ao terminal (DEMO)',
       category: 'PONTO_ONIBUS_ESTACAO',
       shift: 'MADRUGADA',
       description:
-        'Ponto de ônibus com abrigo danificado e sem presença preventiva no início da madrugada, horário de maior movimento de trabalhadores.',
+        'Quem sai às 5h da manhã está esperando no escuro e na chuva porque o abrigo está quebrado e não tem ronda por perto. Ainda ninguém confirmou protocolo na Prefeitura — quem puder copiar o texto pronto e abrir no 156 ajuda muito!',
       status: 'CONSOLIDADO',
-      corroborationCount: 3,
+      protocolTracking: {
+        confirmedStage: 0,
+        lastConfirmedAt: null,
+        lastConfirmedChannel: null,
+        lastConfirmedNote: null
+      },
+      corroborationCount: 4,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s3Created,
-      updatedAt: daysAgoIso(1),
+      updatedAt: hoursAgoIso(1),
       resolvedAt: null,
       resolutionSummary: null,
       dePara: classifySignalDePara('PONTO_ONIBUS_ESTACAO', sp),
@@ -177,42 +140,87 @@ export function buildSyntheticSeedData(): {
           timestamp: s3Created,
           action: 'SINAL_CRIADO',
           actorType: 'CIDADAO_ANONIMO',
-          summary: 'Sinal territorial anônimo registrado (DADO SINTÉTICO DEMO).'
-        },
+          summary: 'Alerta de seguidor publicado no canal Olho no Trem & Ônibus (DEMO).'
+        }
+      ]
+    },
+    {
+      id: 'sig_demo_sp_002',
+      protocolCode: 'AVP-3550308-0002',
+      portalId: 'portal-voz-sul',
+      postType: 'NOTICIA_PORTAL',
+      authorRole: 'PORTAL_COMUNITARIO',
+      headline: 'Pais relatam árvore tampando poste na saída noturna da escola no Capão Redondo',
+      ibgeCode: sp.ibgeCode,
+      municipalityName: sp.name,
+      uf: sp.uf,
+      zone: 'Zona Sul — Capão Redondo / Jardim Ângela',
+      locationReference: 'Entorno de escola pública municipal e ponto final de ônibus (DEMO)',
+      category: 'ENTORNO_ESCOLAR',
+      shift: 'NOITE',
+      description:
+        'Atenção pais e alunos do turno da noite: galhos altos estão bloqueando a luz do poste bem na esquina da escola. Ainda não há protocolo registrado — vamos juntar confirmações hoje para protocolar na Subprefeitura.',
+      status: 'CONSOLIDADO',
+      protocolTracking: {
+        confirmedStage: 0,
+        lastConfirmedAt: null,
+        lastConfirmedChannel: null,
+        lastConfirmedNote: null
+      },
+      corroborationCount: 5,
+      isSyntheticDemo: true,
+      syntheticOriginNote: SYNTHETIC_NOTE,
+      createdAt: s2Created,
+      updatedAt: hoursAgoIso(4),
+      resolvedAt: null,
+      resolutionSummary: null,
+      dePara: classifySignalDePara('ENTORNO_ESCOLAR', sp),
+      evidence: null,
+      auditLog: [
         {
-          id: 'aud_003_2',
-          timestamp: daysAgoIso(1),
-          action: 'CORROBORACAO_COMUNITARIA',
-          actorType: 'CIDADAO_ANONIMO',
-          summary: 'Consolidado com 3 confirmações da comunidade (competência conjunta: Município + PM-SP).'
+          id: 'aud_002_1',
+          timestamp: s2Created,
+          action: 'SINAL_CRIADO',
+          actorType: 'PORTAL_COMUNITARIO',
+          summary: 'Aviso comunitário publicado no canal Voz da Zona Sul & Escolas (DEMO).'
         }
       ]
     },
     {
       id: 'sig_demo_gru_004',
       protocolCode: 'AVP-3518800-0004',
+      portalId: 'portal-abc-guarulhos',
+      postType: 'ALERTA_AGORA',
+      authorRole: 'SEGUIDOR_ANONIMO',
+      headline: 'Atenção no embarque em Pimentas (Guarulhos): relatos de furto de celular no fim da tarde',
       ibgeCode: guarulhos.ibgeCode,
       municipalityName: guarulhos.name,
       uf: guarulhos.uf,
       zone: 'Pimentas / Bonsucesso',
-      locationReference: 'Trecho comercial de acesso à parada intermunicipal (ponto demonstrativo)',
+      locationReference: 'Trecho comercial de acesso à parada intermunicipal (DEMO)',
       category: 'REINCIDENCIA_FURTO_ROUBO_VIA',
       shift: 'TARDE',
       description:
-        'Relatos recorrentes de subtração de celulares no embarque de fim de tarde; moradores relatam desistir de registrar ocorrência por não saberem como cobrar patrulhamento integrado.',
-      status: 'PRAZO_VENCIDO',
-      corroborationCount: 5,
+        'Moradores alertam para aglomeração e furtos de celular entre 17h30 e 19h30 no embarque. Um grupo já levou o pedido à companhia da PM há 11 dias — lembrete ativo para cobrar pauta na próxima reunião do CONSEG Guarulhos.',
+      status: 'ESCALONAVEL',
+      protocolTracking: {
+        confirmedStage: 1,
+        lastConfirmedAt: daysAgoIso(11),
+        lastConfirmedChannel: 'Polícia Militar / Companhia Local',
+        lastConfirmedNote: 'Solicitação de reforço de ronda encaminhada à PM há 11 dias (DEMO).'
+      },
+      corroborationCount: 6,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s4Created,
-      updatedAt: daysAgoIso(3),
+      updatedAt: daysAgoIso(1),
       resolvedAt: null,
       resolutionSummary: null,
       dePara: classifySignalDePara('REINCIDENCIA_FURTO_ROUBO_VIA', guarulhos),
       evidence: makeLinkEvidence(
         'ev_demo_004',
         'https://publicacoes.forumseguranca.org.br/items/bb542342-3cf8-47a5-a51d-a0eb911914b9',
-        'Referência pública (20º Anuário FBSP 2026) contextualizando furtos/roubos de celulares no Brasil.',
+        'Contexto oficial (20º Anuário FBSP 2026) sobre furtos e roubos de celulares no Brasil.',
         s4Created
       ),
       auditLog: [
@@ -221,37 +229,40 @@ export function buildSyntheticSeedData(): {
           timestamp: s4Created,
           action: 'SINAL_CRIADO',
           actorType: 'CIDADAO_ANONIMO',
-          summary: 'Sinal territorial anônimo registrado (DADO SINTÉTICO DEMO).'
+          summary: 'Alerta publicado no Radar Grande SP & ABC (DEMO).'
         },
         {
           id: 'aud_004_2',
-          timestamp: s4Created,
-          action: 'DE_PARA_CLASSIFICADO',
-          actorType: 'MOTOR_SISTEMA',
-          summary: 'Classificado em SEG-PAT-06 → Esfera primária: ESTADO (PM-SP + Polícia Civil-SP).'
-        },
-        {
-          id: 'aud_004_3',
-          timestamp: daysAgoIso(3),
-          action: 'STATUS_ATUALIZADO',
-          actorType: 'MOTOR_SISTEMA',
-          summary: 'Prazo de 10 dias vencido — escalonamento sugerido para pauta formal no CONSEG Guarulhos.'
+          timestamp: daysAgoIso(11),
+          action: 'PROTOCOLO_CONFIRMADO',
+          actorType: 'CIDADAO_ANONIMO',
+          summary: 'Protocolo confirmado no Passo 1 (PM-SP) há 11 dias (DEMO).'
         }
       ]
     },
     {
       id: 'sig_demo_osa_005',
       protocolCode: 'AVP-3534401-0005',
+      portalId: 'portal-abc-guarulhos',
+      postType: 'CONQUISTA',
+      authorRole: 'PORTAL_COMUNITARIO',
+      headline: 'Vitória no Novo Osasco: mato cortado e 3 luminárias LED trocadas perto da creche!',
       ibgeCode: osasco.ibgeCode,
       municipalityName: osasco.name,
       uf: osasco.uf,
       zone: 'Zona Sul — Novo Osasco / Conceição',
-      locationReference: 'Praça comunitária e calçada de acesso a creche municipal (ponto demonstrativo)',
+      locationReference: 'Praça comunitária e calçada de acesso a creche municipal (DEMO)',
       category: 'TERRENO_IMOVEL_ABANDONADO',
       shift: 'RECORRENTE',
       description:
-        'Área pública anexa à praça com mato alto e luminária queimada reduzindo visibilidade de quem atravessa a pé. Exemplo demonstrativo de pequena vitória após cobrança estruturada.',
+        'Depois de 6 moradores confirmarem o ponto e o portal levar o dossiê pronto à Ouvidoria de Osasco, a equipe fez a capina e trocou 3 luminárias queimadas. Exemplo demonstrativo de como a pressão organizada funciona.',
       status: 'RESOLVIDO',
+      protocolTracking: {
+        confirmedStage: 2,
+        lastConfirmedAt: daysAgoIso(10),
+        lastConfirmedChannel: 'Ouvidoria Municipal de Osasco',
+        lastConfirmedNote: 'Dossiê entregue na Ouvidoria após 1º protocolo sem retorno (DEMO).'
+      },
       corroborationCount: 6,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
@@ -259,7 +270,7 @@ export function buildSyntheticSeedData(): {
       updatedAt: s5Resolved,
       resolvedAt: s5Resolved,
       resolutionSummary:
-        'Exemplo demonstrativo (DEMO): após dossiê levado à Ouvidoria municipal, registrada capina da área e substituição de 3 pontos de iluminação LED.',
+        'Exemplo demonstrativo (DEMO): capina concluída e 3 luminárias LED instaladas na praça após cobrança na Ouvidoria.',
       dePara: classifySignalDePara('TERRENO_IMOVEL_ABANDONADO', osasco),
       evidence: null,
       auditLog: [
@@ -267,38 +278,41 @@ export function buildSyntheticSeedData(): {
           id: 'aud_005_1',
           timestamp: s5Created,
           action: 'SINAL_CRIADO',
-          actorType: 'CIDADAO_ANONIMO',
-          summary: 'Sinal territorial anônimo registrado (DADO SINTÉTICO DEMO).'
+          actorType: 'PORTAL_COMUNITARIO',
+          summary: 'Publicado no Radar Grande SP & ABC (DEMO).'
         },
         {
           id: 'aud_005_2',
-          timestamp: daysAgoIso(11),
-          action: 'DOSSIE_GERADO',
-          actorType: 'CIDADAO_ANONIMO',
-          summary: 'Dossiê Técnico de Cobrança gerado para encaminhamento à Ouvidoria Municipal.'
-        },
-        {
-          id: 'aud_005_3',
           timestamp: s5Resolved,
           action: 'STATUS_ATUALIZADO',
           actorType: 'REVISAO_DEMO',
-          summary: 'Ponto marcado como RESOLVIDO (Pequena Vitória DEMO): zeladoria e troca de luminárias registradas.'
+          summary: 'Conquista registrada: capina e iluminação LED concluídas (DEMO).'
         }
       ]
     },
     {
       id: 'sig_demo_rj_006',
       protocolCode: 'AVP-3304557-0006',
+      portalId: 'portal-rj-comunidade',
+      postType: 'COBRANCA_BAIRRO',
+      authorRole: 'PORTAL_COMUNITARIO',
+      headline: 'Saída lateral da estação em Madureira entra na pauta do Conselho Comunitário (RJ)',
       ibgeCode: rio.ibgeCode,
       municipalityName: rio.name,
       uf: rio.uf,
       zone: 'Zona Norte — Madureira / Pavuna',
-      locationReference: 'Acesso lateral a estação ferroviária e ponto de integração (ponto demonstrativo)',
+      locationReference: 'Acesso lateral a estação ferroviária e ponto de integração (DEMO)',
       category: 'AUSENCIA_RONDA_PREVENTIVA',
       shift: 'NOITE',
       description:
-        'Demonstração de escalabilidade nacional (RJ — IBGE 3304557): ausência recorrente de patrulhamento preventivo na saída noturna da estação, exigindo articulação entre GM-Rio e PMERJ.',
+        'Moradores da Zona Norte relataram falta de patrulhamento na saída noturna da estação. O pedido foi protocolado na pauta do Conselho Comunitário há 3 dias — estamos dentro do prazo aguardando resposta.',
       status: 'ACAO_REGISTRADA',
+      protocolTracking: {
+        confirmedStage: 1,
+        lastConfirmedAt: daysAgoIso(3),
+        lastConfirmedChannel: 'Conselho Comunitário de Segurança (CCS / ISP-RJ)',
+        lastConfirmedNote: 'Pauta protocolada no CCS há 3 dias — aguardando retorno da ronda conjunta (DEMO).'
+      },
       corroborationCount: 4,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
@@ -313,15 +327,15 @@ export function buildSyntheticSeedData(): {
           id: 'aud_006_1',
           timestamp: s6Created,
           action: 'SINAL_CRIADO',
-          actorType: 'CIDADAO_ANONIMO',
-          summary: 'Sinal territorial anônimo registrado no recorte RJ (DADO SINTÉTICO DEMO — prova de escala nacional).'
+          actorType: 'PORTAL_COMUNITARIO',
+          summary: 'Publicado no canal Papo de Bairro RJ (DEMO).'
         },
         {
           id: 'aud_006_2',
-          timestamp: daysAgoIso(1),
-          action: 'STATUS_ATUALIZADO',
-          actorType: 'REVISAO_DEMO',
-          summary: 'Ação registrada (DEMO): pauta inserida na agenda do Conselho Comunitário de Segurança (CCS / ISP-RJ).'
+          timestamp: daysAgoIso(3),
+          action: 'PROTOCOLO_CONFIRMADO',
+          actorType: 'PORTAL_COMUNITARIO',
+          summary: 'Pauta protocolada no Passo 1 (CCS / ISP-RJ) há 3 dias (DEMO).'
         }
       ]
     }
@@ -331,33 +345,33 @@ export function buildSyntheticSeedData(): {
     {
       id: 'cor_demo_001',
       signalId: 'sig_demo_sp_001',
-      createdAt: daysAgoIso(20),
+      createdAt: daysAgoIso(6),
       shiftObserved: 'NOITE',
-      contextNote: 'Trecho completamente escuro na saída do trem após as 20h (DEMO).',
+      contextNote: 'Passei às 20h30 ontem e continua um breu total na passarela (DEMO).',
       isSyntheticDemo: true
     },
     {
       id: 'cor_demo_002',
       signalId: 'sig_demo_sp_001',
-      createdAt: daysAgoIso(15),
+      createdAt: daysAgoIso(2),
       shiftObserved: 'MADRUGADA',
-      contextNote: 'Mesmo problema também antes das 6h no caminho do trabalho (DEMO).',
+      contextNote: 'Antes das 6h também segue apagado no caminho do trabalho (DEMO).',
       isSyntheticDemo: true
     },
     {
       id: 'cor_demo_003',
       signalId: 'sig_demo_sp_002',
-      createdAt: daysAgoIso(10),
+      createdAt: hoursAgoIso(3),
       shiftObserved: 'NOITE',
-      contextNote: 'Galhos bloqueiam a luminária em frente ao portão principal (DEMO).',
+      contextNote: 'Os galhos tampam toda a luz bem na hora da saída das 22h (DEMO).',
       isSyntheticDemo: true
     },
     {
       id: 'cor_demo_004',
       signalId: 'sig_demo_gru_004',
-      createdAt: daysAgoIso(12),
+      createdAt: daysAgoIso(4),
       shiftObserved: 'TARDE',
-      contextNote: 'Aglomeração no embarque sem visibilidade nem ronda preventiva (DEMO).',
+      contextNote: 'Fila muito cheia no embarque sem visibilidade nem ronda (DEMO).',
       isSyntheticDemo: true
     }
   ];

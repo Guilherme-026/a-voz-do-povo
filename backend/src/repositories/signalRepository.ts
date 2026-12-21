@@ -163,6 +163,18 @@ export class FirestoreSignalRepository implements SignalRepository {
       }
 
       await batch.commit();
+    } else {
+      // Idempotently refresh synthetic demo docs to v2.0 schema (portalId, headline, protocolTracking) without touching real user posts
+      const demoCheck = await this.db.collection('signals').doc('sig_demo_sp_001').get();
+      const demoData = demoCheck.data() as TerritorialSignal | undefined;
+      if (demoCheck.exists && (!demoData?.headline || !demoData?.protocolTracking)) {
+        const seed = buildSyntheticSeedData();
+        const batch = this.db.batch();
+        for (const s of seed.signals) {
+          batch.set(this.db.collection('signals').doc(s.id), s);
+        }
+        await batch.commit();
+      }
     }
 
     this.initialized = true;

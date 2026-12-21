@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import {
   AuditLogEntry,
+  AuthorRole,
+  CommunityPortal,
   CorroborateSignalInput,
   CorroborationRecord,
   CreateSignalInput,
@@ -9,6 +11,9 @@ import {
   GovernmentSphere,
   MunicipalityCatalogItem,
   OfficialIndicator,
+  PostType,
+  ProtocolCheckinInput,
+  ProtocolTracking,
   ReliabilityLevel,
   SignalCategory,
   SignalStatus,
@@ -25,6 +30,7 @@ import { CivicAccountabilityDossier, generateAccountabilityDossier } from '../en
 import { listIndicatorsForTerritory, matchOfficialIndicators } from '../data/officialIndicators';
 import { COMPETENCY_MATRIX } from '../data/competencyMatrix';
 import { buildFallbackMunicipality } from '../data/municipalities';
+import { COMMUNITY_PORTALS, findPortalById, inferPortalForLegacySignal } from '../data/portals';
 
 export class DomainNotFoundError extends Error {
   public readonly statusCode = 404;
@@ -47,7 +53,11 @@ export class DomainValidationError extends Error {
   }
 }
 
+export type SignalSortMode = 'recentes' | 'populares' | 'cobranca';
+
 export interface SignalListFilters {
+  portalId?: string;
+  postType?: PostType;
   ibgeCode?: string;
   zone?: string;
   category?: SignalCategory;
@@ -55,6 +65,16 @@ export interface SignalListFilters {
   status?: SignalStatus;
   reliabilityLevel?: ReliabilityLevel;
   search?: string;
+  sort?: SignalSortMode;
+}
+
+function inferPostType(category: SignalCategory, status: SignalStatus): PostType {
+  if (status === 'RESOLVIDO') return 'CONQUISTA';
+  if (category === 'PONTO_ONIBUS_ESTACAO') return 'TRANSPORTE_VIA';
+  if (category === 'REINCIDENCIA_FURTO_ROUBO_VIA' || category === 'CONFLITO_PERTURBACAO_ORDEM') {
+    return 'ALERTA_AGORA';
+  }
+  return 'COBRANCA_BAIRRO';
 }
 
 export class SignalService {
@@ -70,6 +90,10 @@ export class SignalService {
 
   async listMunicipalities(): Promise<MunicipalityCatalogItem[]> {
     return this.repository.listMunicipalities();
+  }
+
+  listPortals(): CommunityPortal[] {
+    return COMMUNITY_PORTALS;
   }
 
   listCategories() {
@@ -112,8 +136,29 @@ export class SignalService {
     const sla = evaluateSlaAndEscalation(signal, municipality);
     const corroborations = await this.repository.listCorroborations(signal.id);
 
+    const resolvedPortalId =
+      signal.portalId || inferPortalForLegacySignal(signal.ibgeCode, signal.zone, signal.category);
+    const portal = findPortalById(resolvedPortalId);
+    const postType: PostType =
+      signal.status === 'RESOLVIDO' ? 'CONQUISTA' : signal.postType || inferPostType(signal.category, signal.status);
+    const authorRole: AuthorRole = signal.authorRole || 'SEGUIDOR_ANONIMO';
+    const headline =
+      signal.headline?.trim() || `${signal.dePara.categoryLabel} — ${signal.zone}`;
+    const protocolTracking: ProtocolTracking = signal.protocolTracking ?? {
+      confirmedStage: 0,
+      lastConfirmedAt: null,
+      lastConfirmedChannel: null,
+      lastConfirmedNote: null
+    };
+
     return {
       ...signal,
+      portalId: portal.id,
+      portal,
+      postType,
+      authorRole,
+      headline,
+      protocolTracking,
       reliability,
       sla,
       officialContext,
@@ -239,6 +284,8 @@ export class SignalService {
     const allEnriched = await Promise.all(rawSignals.map((s) => this.enrichSignal(s)));
 
     const filtered = allEnriched.filter((item) => {
+      if (filters.portalId && item.portal.id !== filters.portalId) return false;
+      if (filters.postType && item.postType !== filters.postType) return false;
       if (filters.ibgeCode && item.ibgeCode !== filters.ibgeCode) return false;
       if (filters.zone && !item.zone.toLowerCase().includes(filters.zone.toLowerCase())) return false;
       if (filters.category && item.category !== filters.category) return false;
@@ -250,6 +297,9 @@ export class SignalService {
         const q = filters.search.trim().toLowerCase();
         const haystack = [
           item.protocolCode,
+          item.headline,
+          item.portal.name,
+          item.portal.handle,
           item.municipalityName,
           item.uf,
           item.zone,
@@ -266,19 +316,44 @@ export class SignalService {
       return true;
     });
 
-    const summary = this.buildSummary(filtered);
+    const sortMode = filters.sort || 'recentes';
+    const sorted = [...filtered].sort((a, b) => {
+      if (sortMode === 'populares') {
+        if (b.corroborationCount !== a.corroborationCount) {
+          return b.corroborationCount - a.corroborationCount;
+        }
+        return b.createdAt.localeCompare(a.createdAt);
+      }
+      if (sortMode === 'cobranca') {
+        const rank = (r: EnrichedSignal['sla']['reminderStatus']) => {
+          if (r === 'HORA_DE_COBRAR_PROXIMO') return 0;
+          if (r === 'SEM_PROTOCOLO') return 1;
+          if (r === 'AGUARDANDO_PRAZO') return 2;
+          return 3;
+        };
+        const diff = rank(a.sla.reminderStatus) - rank(b.sla.reminderStatus);
+        if (diff !== 0) return diff;
+        if (b.corroborationCount !== a.corroborationCount) {
+          return b.corroborationCount - a.corroborationCount;
+        }
+        return b.createdAt.localeCompare(a.createdAt);
+      }
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+
+    const summary = this.buildSummary(sorted);
     const emptyStateMessage =
-      filtered.length === 0
-        ? 'Nenhum ponto encontrado para os filtros aplicados. Limpe os filtros ou registre um novo ponto no território (ausência de registros não significa ausência de problemas).'
+      sorted.length === 0
+        ? 'Nenhuma publicação encontrada nesse filtro. Limpe a busca ou envie um novo relato para este portal/bairro.'
         : null;
 
     return {
-      items: filtered,
-      total: filtered.length,
+      items: sorted,
+      total: sorted.length,
       summary,
       emptyStateMessage,
       dataNotice:
-        'Indicadores estatísticos exibidos no contexto são dados públicos oficiais agregados (FBSP 2026 / IBGE / MJSP). Registros marcados como DADO SINTÉTICO (DEMO) são fictícios para demonstração do MVP.'
+        'Publicações com selo DEMO são exemplos demonstrativos (sem dados pessoais). Números oficiais vêm de fontes públicas agregadas (FBSP / IBGE / MJSP).'
     };
   }
 
@@ -318,6 +393,7 @@ export class SignalService {
 
     // 1. Privacy by Design: block personal data before any processing or persistence
     assertNoPii({
+      headline: input.headline,
       municipalityName: input.customMunicipality?.name,
       zone: input.zone,
       locationReference: input.locationReference,
@@ -353,21 +429,28 @@ export class SignalService {
     const id = `sig_${crypto.randomBytes(6).toString('hex')}`;
     const seq = String(existing.length + 1).padStart(4, '0');
     const protocolCode = `AVP-${municipality.ibgeCode}-${seq}`;
+    const resolvedPortal = findPortalById(
+      input.portalId || inferPortalForLegacySignal(municipality.ibgeCode, input.zone, input.category)
+    );
+    const resolvedPostType = input.postType || inferPostType(input.category, 'SINALIZADO');
+    const resolvedAuthorRole = input.authorRole || 'SEGUIDOR_ANONIMO';
+    const resolvedHeadline =
+      input.headline?.trim() || `${dePara.categoryLabel} — ${input.zone.trim()}`;
 
     const auditLog: AuditLogEntry[] = [
       {
         id: `aud_${crypto.randomBytes(4).toString('hex')}`,
         timestamp: now,
         action: 'SINAL_CRIADO',
-        actorType: 'CIDADAO_ANONIMO',
-        summary: 'Sinal territorial anônimo recebido e aprovado pelo PII Guardrail (zero dados pessoais).'
+        actorType: resolvedAuthorRole === 'PORTAL_COMUNITARIO' ? 'PORTAL_COMUNITARIO' : 'CIDADAO_ANONIMO',
+        summary: `Publicado na timeline do canal ${resolvedPortal.name} (${resolvedPostType}) sem dados pessoais.`
       },
       {
         id: `aud_${crypto.randomBytes(4).toString('hex')}`,
         timestamp: now,
         action: 'DE_PARA_CLASSIFICADO',
         actorType: 'MOTOR_SISTEMA',
-        summary: `Classificado em ${dePara.technicalTaxonomyCode} → Esfera primária: ${dePara.primarySphere} (${dePara.primaryOrgan}).`
+        summary: `Responsável mapeado: ${dePara.primarySphere} (${dePara.primaryOrgan}). Ainda sem protocolo oficial confirmado.`
       }
     ];
 
@@ -392,6 +475,10 @@ export class SignalService {
     const newSignal: TerritorialSignal = {
       id,
       protocolCode,
+      portalId: resolvedPortal.id,
+      postType: resolvedPostType,
+      authorRole: resolvedAuthorRole,
+      headline: resolvedHeadline,
       ibgeCode: municipality.ibgeCode,
       municipalityName: municipality.name,
       uf: municipality.uf,
@@ -401,7 +488,13 @@ export class SignalService {
       category: input.category,
       shift: input.shift,
       description: input.description.trim(),
-      status: 'COMPETENCIA_MAPEADA',
+      status: 'SINALIZADO',
+      protocolTracking: {
+        confirmedStage: 0,
+        lastConfirmedAt: null,
+        lastConfirmedChannel: null,
+        lastConfirmedNote: null
+      },
       corroborationCount: 1,
       isSyntheticDemo: false,
       syntheticOriginNote: null,
@@ -475,6 +568,53 @@ export class SignalService {
     return this.enrichSignal(updated);
   }
 
+  async recordProtocolCheckin(id: string, input: ProtocolCheckinInput): Promise<EnrichedSignal> {
+    const signal = await this.repository.getSignalById(id);
+    if (!signal) {
+      throw new DomainNotFoundError(`Sinal territorial "${id}" não encontrado.`);
+    }
+
+    if (signal.status === 'RESOLVIDO') {
+      throw new DomainValidationError(
+        'SIGNAL_ALREADY_RESOLVED',
+        'Este ponto já foi marcado como resolvido.'
+      );
+    }
+
+    assertNoPii({
+      channelName: input.channelName,
+      note: input.note
+    });
+
+    const now = new Date().toISOString();
+    const channelLabel = input.channelName?.trim() || `Passo ${input.stage} (canal oficial)`;
+
+    const updated: TerritorialSignal = {
+      ...signal,
+      status: 'COMPETENCIA_MAPEADA',
+      updatedAt: now,
+      protocolTracking: {
+        confirmedStage: input.stage,
+        lastConfirmedAt: now,
+        lastConfirmedChannel: channelLabel,
+        lastConfirmedNote: input.note.trim()
+      },
+      auditLog: [
+        ...signal.auditLog,
+        {
+          id: `aud_${crypto.randomBytes(4).toString('hex')}`,
+          timestamp: now,
+          action: 'PROTOCOLO_CONFIRMADO',
+          actorType: 'CIDADAO_ANONIMO',
+          summary: `Protocolo real confirmado no Passo ${input.stage} (${channelLabel}): ${input.note.trim()}`
+        }
+      ]
+    };
+
+    await this.repository.updateSignal(updated);
+    return this.enrichSignal(updated);
+  }
+
   async updateSignalStatus(id: string, input: UpdateStatusInput): Promise<EnrichedSignal> {
     const signal = await this.repository.getSignalById(id);
     if (!signal) {
@@ -496,6 +636,7 @@ export class SignalService {
     const updated: TerritorialSignal = {
       ...signal,
       status: input.newStatus,
+      postType: isResolved ? 'CONQUISTA' : signal.postType,
       updatedAt: now,
       resolvedAt: isResolved ? now : signal.resolvedAt,
       resolutionSummary: isResolved ? input.publicNote.trim() : signal.resolutionSummary,

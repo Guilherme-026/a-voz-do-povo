@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AuthorRole,
   CategoryCatalogItem,
+  CommunityPortal,
   EnrichedSignal,
   EvidenceType,
   MunicipalityCatalogItem,
   PiiViolation,
+  PostType,
   SignalCategory,
   SimilarSignalSummary,
   TimeShift
@@ -21,6 +24,8 @@ const BRAZILIAN_UFS = [
 ];
 
 interface RegisterSignalFormProps {
+  portals: CommunityPortal[];
+  initialPortalId?: string;
   municipalities: MunicipalityCatalogItem[];
   categories: CategoryCatalogItem[];
   onCreated: (
@@ -32,6 +37,8 @@ interface RegisterSignalFormProps {
 }
 
 export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
+  portals,
+  initialPortalId,
   municipalities,
   categories,
   onCreated,
@@ -39,6 +46,11 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
   onCancel
 }) => {
   const defaultMun = municipalities[0];
+  const [portalId, setPortalId] = useState(initialPortalId || portals[0]?.id || 'portal-geral-brasil');
+  const [authorRole, setAuthorRole] = useState<AuthorRole>('SEGUIDOR_ANONIMO');
+  const [postType, setPostType] = useState<PostType>('ALERTA_AGORA');
+  const [headline, setHeadline] = useState('');
+
   const [ibgeCode, setIbgeCode] = useState(defaultMun?.ibgeCode || '3550308');
   const [customCityName, setCustomCityName] = useState('');
   const [customUf, setCustomUf] = useState('SP');
@@ -75,7 +87,6 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
     [categories, category]
   );
 
-  // Busca prévia de pontos semelhantes antes do envio para concentrar força coletiva
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(async () => {
@@ -129,7 +140,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
       const prepared = await prepareImageForUpload(file);
       setImageDataUrl(prepared.dataUrl);
       setImageInfo(
-        `${file.name} (${Math.round(prepared.sizeBytes / 1024)} KB${prepared.wasCompressed ? ', ajustada para envio leve' : ''}) — metadados de câmera e localização (EXIF/GPS) serão removidos automaticamente.`
+        `${file.name} (${Math.round(prepared.sizeBytes / 1024)} KB) — dados ocultos de câmera/GPS removidos automaticamente.`
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Não foi possível preparar a imagem.');
@@ -144,6 +155,10 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
 
     try {
       const response = await api.createSignal({
+        portalId,
+        authorRole,
+        postType,
+        headline: headline.trim() || undefined,
         ibgeCode: isCustomCity ? undefined : ibgeCode,
         customMunicipality: isCustomCity
           ? {
@@ -178,7 +193,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
           setErrorMessage(`${err.message} (${err.details.map((d) => d.message).join(' ')})`);
         }
       } else {
-        setErrorMessage('Erro inesperado ao registrar o ponto.');
+        setErrorMessage('Erro inesperado ao publicar na timeline.');
       }
     } finally {
       setSubmitting(false);
@@ -188,10 +203,10 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
   return (
     <div className="form-layout">
       <section className="panel" aria-labelledby="register-heading">
-        <h2 id="register-heading">Relatar problema no seu bairro (100% anônimo)</h2>
+        <h2 id="register-heading">Publicar na timeline (100% anônimo)</h2>
         <p className="panel-sub">
-          Sem cadastro, sem nome, sem CPF e sem número de casa. Conte o que está acontecendo no espaço público
-          para descobrir qual órgão deve resolver e gerar sua cobrança pronta.
+          Envie um alerta de rua, transporte ou aviso para um portal da região. Sem cadastro e sem dados pessoais
+          (CPF, telefone e placas são bloqueados automaticamente).
         </p>
 
         {errorMessage && (
@@ -213,6 +228,54 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
         <form className="form-stack" onSubmit={handleSubmit}>
           <div className="form-grid-2">
             <div className="field-group">
+              <label htmlFor="reg-portal">Portal / Canal de destino</label>
+              <select
+                id="reg-portal"
+                className="select"
+                value={portalId}
+                onChange={(e) => setPortalId(e.target.value)}
+              >
+                {portals.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.handle})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="reg-post-type">Tipo de publicação</label>
+              <select
+                id="reg-post-type"
+                className="select"
+                value={postType}
+                onChange={(e) => setPostType(e.target.value as PostType)}
+              >
+                <option value="ALERTA_AGORA">🚨 Alerta Agora (segurança na rua)</option>
+                <option value="TRANSPORTE_VIA">🚌 Transporte / Estação / Ponto</option>
+                <option value="COBRANCA_BAIRRO">📢 Cobrança no Bairro (luz, escola, praça)</option>
+                <option value="NOTICIA_PORTAL">📰 Aviso / Boletim de Portal</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="reg-headline">Título curto para a timeline</label>
+            <input
+              id="reg-headline"
+              type="text"
+              className="input"
+              placeholder="Ex.: Postes apagados na saída da estação Itaquera há duas semanas"
+              value={headline}
+              onChange={(e) => setHeadline(e.target.value)}
+              minLength={5}
+              maxLength={140}
+              required
+            />
+          </div>
+
+          <div className="form-grid-2">
+            <div className="field-group">
               <label htmlFor="reg-municipality">Cidade</label>
               <select
                 id="reg-municipality"
@@ -226,14 +289,12 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                     {m.name}/{m.uf}
                   </option>
                 ))}
-                <option value={CUSTOM_MUNICIPALITY_VALUE}>
-                  + Outro município do Brasil (qualquer cidade)
-                </option>
+                <option value={CUSTOM_MUNICIPALITY_VALUE}>+ Outro município do Brasil (qualquer cidade)</option>
               </select>
             </div>
 
             <div className="field-group">
-              <label htmlFor="reg-zone">Bairro ou região (escolha ou digite o seu)</label>
+              <label htmlFor="reg-zone">Bairro ou região (digite livremente)</label>
               <input
                 id="reg-zone"
                 type="text"
@@ -253,9 +314,6 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                   ))}
                 </datalist>
               )}
-              <span className="helper-text">
-                Você pode digitar livremente o nome exato do seu bairro ou comunidade.
-              </span>
             </div>
           </div>
 
@@ -268,7 +326,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                     id="reg-custom-city"
                     type="text"
                     className="input"
-                    placeholder="Ex.: Ouro Preto, Cotia, Caruaru, Londrina..."
+                    placeholder="Ex.: Ouro Preto, Cotia, Caruaru..."
                     value={customCityName}
                     onChange={(e) => setCustomCityName(e.target.value)}
                     minLength={2}
@@ -302,10 +360,8 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                   onChange={(e) => setCustomHasGuard(e.target.checked)}
                 />
                 <span>
-                  <strong>Minha cidade possui Guarda Municipal</strong>{' '}
-                  <span className="helper-text">
-                    (Se não tiver ou não souber, deixe desmarcado: ajustamos o roteiro direto para Prefeitura + Polícia Militar do estado.)
-                  </span>
+                  <strong>Minha cidade tem Guarda Municipal</strong>{' '}
+                  <span className="helper-text">(Se não tiver, ajustamos direto para Prefeitura + PM do estado.)</span>
                 </span>
               </label>
             </div>
@@ -313,7 +369,7 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
 
           <div className="form-grid-2">
             <div className="field-group">
-              <label htmlFor="reg-category">Qual é o problema no local?</label>
+              <label htmlFor="reg-category">Tema para identificar quem cobrar</label>
               <select
                 id="reg-category"
                 className="select"
@@ -348,32 +404,25 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
           </div>
 
           {similarMatches.length > 0 && (
-            <div className="similar-alert-card" role="region" aria-label="Pontos semelhantes já abertos">
+            <div className="similar-alert-card" role="region" aria-label="Publicações parecidas já abertas">
               <div className="similar-alert-title">
-                Já existem {similarMatches.length} ponto(s) parecido(s) em aberto nesta cidade!
+                Já existem {similarMatches.length} post(s) parecido(s) nesta cidade!
               </div>
               <p className="similar-alert-sub">
-                Em vez de dividir forças em relatos separados, você pode abrir um ponto abaixo e clicar em{' '}
-                <strong>“Também passo por isso”</strong> para aumentar o peso da cobrança coletiva:
+                Você pode apoiar um post existente em vez de duplicar:
               </p>
               <ul className="similar-list">
                 {similarMatches.map((sim) => (
                   <li key={sim.id} className="similar-list-item">
                     <div>
-                      <span className="mono" style={{ fontWeight: 700 }}>
-                        {sim.protocolCode}
-                      </span>{' '}
-                      · <strong>{sim.zone}</strong>
-                      <div className="helper-text" style={{ color: 'var(--text-secondary)' }}>
-                        {sim.locationReference} ({sim.corroborationCount} confirmação(ões))
-                      </div>
+                      <strong>{sim.zone}</strong> · {sim.locationReference} ({sim.corroborationCount} confirmações)
                     </div>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => onSelectExisting(sim.id)}
                     >
-                      Apoiar este ponto →
+                      Abrir e apoiar →
                     </button>
                   </li>
                 ))}
@@ -382,12 +431,12 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
           )}
 
           <div className="field-group">
-            <label htmlFor="reg-location-ref">Onde fica o problema? (ponto público de referência, sem nº de casa)</label>
+            <label htmlFor="reg-location-ref">Ponto de referência público (sem nº de casa)</label>
             <input
               id="reg-location-ref"
               type="text"
               className="input"
-              placeholder="Ex.: Passarela da estação, esquina da escola pública ou parada de ônibus da avenida"
+              placeholder="Ex.: Passarela da estação, esquina da escola pública ou ponto de ônibus"
               value={locationReference}
               onChange={(e) => setLocationReference(e.target.value)}
               minLength={5}
@@ -397,21 +446,30 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
           </div>
 
           <div className="field-group">
-            <label htmlFor="reg-description">Conte o que está acontecendo</label>
+            <label htmlFor="reg-description">O que está acontecendo?</label>
             <textarea
               id="reg-description"
               className="textarea"
-              placeholder="Descreva a situação observada na rua ou espaço público. Não coloque nomes, CPF, telefones, placas ou números de casas."
+              placeholder="Conte em poucas linhas para os moradores e para o portal. Não coloque nomes, CPF, telefone ou placas."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               minLength={15}
               maxLength={800}
               required
             />
-            <span className="helper-text">
-              Proteção automática de privacidade ativa: dados pessoais como CPF, telefone, e-mail ou placa são
-              bloqueados antes da publicação.
-            </span>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="reg-author-role">Publicando como</label>
+            <select
+              id="reg-author-role"
+              className="select"
+              value={authorRole}
+              onChange={(e) => setAuthorRole(e.target.value as AuthorRole)}
+            >
+              <option value="SEGUIDOR_ANONIMO">Seguidor / Morador anônimo</option>
+              <option value="PORTAL_COMUNITARIO">Editor de Portal / Página Comunitária</option>
+            </select>
           </div>
 
           <div className="evidence-box">
@@ -423,29 +481,28 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                 onChange={(e) => setAttachEvidence(e.target.checked)}
               />
               <span>
-                <strong>Anexar foto ou link como prova concreta (opcional)</strong> — removemos automaticamente
-                dados ocultos de câmera/GPS da foto e geramos um selo de integridade.
+                <strong>Anexar foto do local ou link (opcional)</strong> — removemos EXIF/GPS automaticamente.
               </span>
             </label>
 
             {attachEvidence && (
               <>
                 <div className="field-group">
-                  <label htmlFor="reg-evidence-type">Tipo de prova</label>
+                  <label htmlFor="reg-evidence-type">Tipo de anexo</label>
                   <select
                     id="reg-evidence-type"
                     className="select"
                     value={evidenceType}
                     onChange={(e) => setEvidenceType(e.target.value as EvidenceType)}
                   >
-                    <option value="IMAGEM_AMBIENTE">Foto do local / estrutura pública (JPEG, PNG ou WebP)</option>
-                    <option value="LINK_PUBLICO">Link público de notícia local ou página oficial (HTTPS)</option>
+                    <option value="IMAGEM_AMBIENTE">Foto do espaço público (JPEG, PNG ou WebP)</option>
+                    <option value="LINK_PUBLICO">Link público HTTPS (notícia ou página oficial)</option>
                   </select>
                 </div>
 
                 {evidenceType === 'IMAGEM_AMBIENTE' ? (
                   <div className="field-group">
-                    <label htmlFor="reg-evidence-file">Escolher foto do ambiente (até 250 KB)</label>
+                    <label htmlFor="reg-evidence-file">Escolher foto (até 250 KB)</label>
                     <input
                       id="reg-evidence-file"
                       type="file"
@@ -456,12 +513,12 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                     />
                     {imageInfo && <span className="helper-text">{imageInfo}</span>}
                     {imageDataUrl && (
-                      <img src={imageDataUrl} alt="Pré-visualização da foto do local" className="evidence-preview-img" />
+                      <img src={imageDataUrl} alt="Prévia da foto do local" className="evidence-preview-img" />
                     )}
                   </div>
                 ) : (
                   <div className="field-group">
-                    <label htmlFor="reg-evidence-url">Endereço do link público (HTTPS)</label>
+                    <label htmlFor="reg-evidence-url">Link público (HTTPS)</label>
                     <input
                       id="reg-evidence-url"
                       type="url"
@@ -475,12 +532,12 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                 )}
 
                 <div className="field-group">
-                  <label htmlFor="reg-evidence-caption">O que a foto ou link mostra?</label>
+                  <label htmlFor="reg-evidence-caption">Legenda curta</label>
                   <input
                     id="reg-evidence-caption"
                     type="text"
                     className="input"
-                    placeholder="Ex.: Três postes apagados na calçada próxima ao ponto de ônibus"
+                    placeholder="Ex.: Três postes apagados na saída da estação"
                     value={evidenceCaption}
                     onChange={(e) => setEvidenceCaption(e.target.value)}
                     minLength={5}
@@ -498,8 +555,8 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
                     required
                   />
                   <span>
-                    Confirmo que esta imagem mostra <strong>apenas o espaço público</strong>, sem rostos de pessoas,
-                    placas de carros ou números de residências.
+                    Confirmo que a imagem mostra <strong>apenas o espaço público</strong>, sem rostos, placas ou
+                    números de residências.
                   </span>
                 </label>
               </>
@@ -508,63 +565,46 @@ export const RegisterSignalForm: React.FC<RegisterSignalFormProps> = ({
 
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <button id="btn-submit-signal" type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Verificando privacidade e publicando...' : 'Descobrir quem cobrar e publicar'}
+              {submitting ? 'Publicando...' : 'Publicar na timeline'}
             </button>
             <button id="btn-cancel-register" type="button" className="btn btn-secondary" onClick={onCancel}>
-              Voltar ao mural
+              Cancelar
             </button>
           </div>
         </form>
       </section>
 
-      <aside className="panel" aria-label="Quem é responsável por este problema">
-        <h2>Quem é responsável por isso?</h2>
-        <p className="panel-sub">
-          Antes mesmo de publicar, veja quem a lei obriga a resolver o problema escolhido e em quanto tempo você
-          pode cobrar o próximo órgão:
-        </p>
-
-        {selectedCategoryInfo ? (
-          <dl className="kv-list">
-            <div className="kv-item">
-              <dt>Quem responde primeiro</dt>
-              <dd>
-                <span className={`badge badge-sphere-${selectedCategoryInfo.primarySphere.toLowerCase()}`}>
-                  {selectedCategoryInfo.primarySphere === 'MUNICIPIO'
-                    ? 'Prefeitura / Município'
-                    : selectedCategoryInfo.primarySphere === 'ESTADO'
-                      ? 'Governo do Estado (PM / PC)'
-                      : 'Prefeitura + Governo do Estado'}
-                </span>
-              </dd>
-            </div>
-            <div className="kv-item">
-              <dt>Prazo para cobrar o próximo nível</dt>
-              <dd>Se não houver resposta em <strong>{selectedCategoryInfo.defaultSlaDays} dias</strong>, liberamos o próximo degrau (Ouvidoria, CONSEG ou Ministério Público).</dd>
-            </div>
-            <div className="kv-item">
-              <dt>Por que esse órgão deve agir</dt>
-              <dd>{selectedCategoryInfo.competencyExplanation}</dd>
-            </div>
-            <div className="kv-item">
-              <dt>Onde o pedido costuma travar</dt>
-              <dd>{selectedCategoryInfo.bureaucracyGapNote}</dd>
-            </div>
-            <div className="kv-item">
-              <dt>Base legal</dt>
-              <dd>{selectedCategoryInfo.legalBasis.join(' · ')}</dd>
-            </div>
-          </dl>
-        ) : null}
-
+      <aside className="panel" aria-label="Quem cobrar por este assunto">
+        <h2>Quem resolve isso?</h2>
         {selectedCategoryInfo && (
-          <details className="tech-details" style={{ marginTop: '14px' }}>
-            <summary>Ver classificação técnica padronizada (De/Para)</summary>
-            <p className="helper-text" style={{ margin: '8px 0 0' }}>
-              Código <span className="mono">{selectedCategoryInfo.technicalTaxonomyCode}</span> —{' '}
-              {selectedCategoryInfo.technicalTaxonomyLabel}
+          <div className="form-stack">
+            <div>
+              <span className={`badge badge-sphere-${selectedCategoryInfo.primarySphere.toLowerCase()}`}>
+                {selectedCategoryInfo.primarySphere === 'MUNICIPIO'
+                  ? 'Prefeitura / Município'
+                  : selectedCategoryInfo.primarySphere === 'ESTADO'
+                    ? 'Governo do Estado (PM / PC)'
+                    : 'Prefeitura + Estado'}
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: '14px', color: 'var(--text-secondary)' }}>
+              {selectedCategoryInfo.competencyExplanation}
             </p>
-          </details>
+            <div className="reminder-strip reminder-none">
+              📌 Lembrete sugerido: após alguém protocolar no 1º órgão, avisamos para cobrar o próximo se passar de{' '}
+              <strong>{selectedCategoryInfo.defaultSlaDays} dias</strong> sem resposta.
+            </div>
+            <details className="tech-details">
+              <summary>Ver detalhes legais e classificação técnica</summary>
+              <p className="helper-text" style={{ margin: '8px 0 4px' }}>
+                <strong>Base legal:</strong> {selectedCategoryInfo.legalBasis.join(' · ')}
+              </p>
+              <p className="helper-text" style={{ margin: 0 }}>
+                <strong>Código:</strong> <span className="mono">{selectedCategoryInfo.technicalTaxonomyCode}</span> —{' '}
+                {selectedCategoryInfo.technicalTaxonomyLabel}
+              </p>
+            </details>
+          </div>
         )}
       </aside>
     </div>

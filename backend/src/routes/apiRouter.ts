@@ -1,8 +1,9 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { SignalService } from '../services/signalService';
+import { SignalService, SignalSortMode } from '../services/signalService';
 import {
   GovernmentSphere,
+  PostType,
   ReliabilityLevel,
   SignalCategory,
   SignalStatus
@@ -10,6 +11,12 @@ import {
 
 const createSignalSchema = z
   .object({
+    portalId: z.string().min(2).max(80).optional(),
+    postType: z
+      .enum(['ALERTA_AGORA', 'COBRANCA_BAIRRO', 'TRANSPORTE_VIA', 'NOTICIA_PORTAL', 'CONQUISTA'])
+      .optional(),
+    authorRole: z.enum(['SEGUIDOR_ANONIMO', 'PORTAL_COMUNITARIO']).optional(),
+    headline: z.string().min(5, 'Informe um título curto (mínimo 5 caracteres).').max(140).optional(),
     ibgeCode: z.string().regex(/^\d{7}$/, 'Código IBGE deve conter exatamente 7 dígitos numéricos.').optional(),
     customMunicipality: z
       .object({
@@ -57,6 +64,15 @@ const corroborateSchema = z.object({
   contextNote: z.string().max(300, 'Observação deve ter no máximo 300 caracteres.').optional()
 });
 
+const protocolCheckinSchema = z.object({
+  stage: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  channelName: z.string().max(120).optional(),
+  note: z
+    .string()
+    .min(5, 'Descreva rapidamente onde foi protocolado (ex.: aberto no SP156 hoje).')
+    .max(300)
+});
+
 const updateStatusSchema = z.object({
   newStatus: z.enum([
     'SINALIZADO',
@@ -84,21 +100,23 @@ export function createApiRouter(service: SignalService): Router {
 
   router.get('/', (_req, res) => {
     res.json({
-      name: 'A Voz do Povo — API de Escuta Territorial, De/Para Institucional e Cobrança Cívica',
-      version: '1.1.0',
+      name: 'A Voz do Povo — Central Comunitária de Portais de Bairro e Lembrete Real de Cobrança',
+      version: '2.0.0',
       hackathon: 'Hackathon de Natal — Papo de Dev RJ 2026 (Segurança Pública)',
       disclaimer:
         'Projeto cívico demonstrativo sem coleta de dados pessoais. Não substitui canais oficiais de emergência (190 / 180 / 181).',
       endpoints: [
         'GET /api/health',
+        'GET /api/catalog/portals',
         'GET /api/catalog/municipalities',
         'GET /api/catalog/categories',
         'GET /api/indicators?ibgeCode=3550308',
-        'GET /api/signals?ibgeCode=&category=&sphere=&status=&reliabilityLevel=&search=',
+        'GET /api/signals?portalId=&postType=&ibgeCode=&category=&sphere=&status=&search=&sort=recentes|populares|cobranca',
         'GET /api/signals/similar?ibgeCode=&municipalityName=&zone=&category=',
         'POST /api/signals',
         'GET /api/signals/:id',
         'POST /api/signals/:id/corroborate',
+        'POST /api/signals/:id/protocol-checkin',
         'PATCH /api/signals/:id/status',
         'GET /api/signals/:id/dossier?format=json|markdown',
         'GET /api/signals/:id/evidence/verify'
@@ -113,6 +131,7 @@ export function createApiRouter(service: SignalService): Router {
       res.json({
         status: 'ok',
         service: 'a-voz-do-povo-api',
+        version: '2.0.0',
         storageMode: service.getStorageMode(),
         timestamp: new Date().toISOString(),
         privacyMode: 'ZERO_PII_GUARDRAIL_ACTIVE',
@@ -121,6 +140,14 @@ export function createApiRouter(service: SignalService): Router {
       });
     })
   );
+
+  router.get('/catalog/portals', (_req, res) => {
+    const portals = service.listPortals();
+    res.json({
+      total: portals.length,
+      items: portals
+    });
+  });
 
   router.get(
     '/catalog/municipalities',
@@ -180,7 +207,16 @@ export function createApiRouter(service: SignalService): Router {
   router.get(
     '/signals',
     asyncHandler(async (req, res) => {
+      const sortRaw = typeof req.query.sort === 'string' ? req.query.sort : undefined;
+      const sort: SignalSortMode | undefined =
+        sortRaw === 'recentes' || sortRaw === 'populares' || sortRaw === 'cobranca' ? sortRaw : undefined;
+
       const result = await service.listSignals({
+        portalId: typeof req.query.portalId === 'string' && req.query.portalId ? req.query.portalId : undefined,
+        postType:
+          typeof req.query.postType === 'string' && req.query.postType
+            ? (req.query.postType as PostType)
+            : undefined,
         ibgeCode: typeof req.query.ibgeCode === 'string' && req.query.ibgeCode ? req.query.ibgeCode : undefined,
         zone: typeof req.query.zone === 'string' && req.query.zone ? req.query.zone : undefined,
         category:
@@ -199,7 +235,8 @@ export function createApiRouter(service: SignalService): Router {
           typeof req.query.reliabilityLevel === 'string' && req.query.reliabilityLevel
             ? (req.query.reliabilityLevel as ReliabilityLevel)
             : undefined,
-        search: typeof req.query.search === 'string' ? req.query.search : undefined
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+        sort
       });
       res.json(result);
     })
@@ -255,6 +292,29 @@ export function createApiRouter(service: SignalService): Router {
       }
 
       const updated = await service.corroborateSignal(String(req.params.id), parsed.data);
+      res.json(updated);
+    })
+  );
+
+  router.post(
+    '/signals/:id/protocol-checkin',
+    asyncHandler(async (req, res) => {
+      const parsed = protocolCheckinSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Dados inválidos para confirmar protocolo real.',
+            details: parsed.error.issues.map((issue) => ({
+              field: issue.path.join('.'),
+              message: issue.message
+            }))
+          }
+        });
+        return;
+      }
+
+      const updated = await service.recordProtocolCheckin(String(req.params.id), parsed.data);
       res.json(updated);
     })
   );

@@ -146,11 +146,11 @@ test('Motor De/Para classifica corretamente competência Município vs. Estado e
   assert.equal(furto.primarySphere, 'ESTADO');
   assert.equal(furto.technicalTaxonomyCode, 'SEG-PAT-06');
 
-  // Test overdue SLA calculation (25 days ago for 10-day SLA)
+  // 1. Sem protocolo confirmado (confirmedStage = 0): mesmo após 25 dias, NÃO finge que avançou de órgão!
   const created25DaysAgo = new Date(Date.now() - 25 * 24 * 60 * 60 * 1000).toISOString();
-  const sla = evaluateSlaAndEscalation(
+  const slaWithoutProtocol = evaluateSlaAndEscalation(
     {
-      status: 'COMPETENCIA_MAPEADA',
+      status: 'CONSOLIDADO',
       createdAt: created25DaysAgo,
       resolvedAt: null,
       corroborationCount: 4,
@@ -159,10 +159,38 @@ test('Motor De/Para classifica corretamente competência Município vs. Estado e
     sp
   );
 
-  assert.equal(sla.isOverdue, true);
-  assert.ok(sla.overdueDays >= 14);
-  assert.equal(sla.recommendedStatus, 'ESCALONAVEL');
-  assert.equal(sla.escalationLadder.length, 4);
+  assert.equal(slaWithoutProtocol.reminderStatus, 'SEM_PROTOCOLO');
+  assert.equal(slaWithoutProtocol.isOverdue, false);
+  assert.equal(slaWithoutProtocol.escalationLadder[0].status, 'ATUAL');
+  assert.equal(slaWithoutProtocol.escalationLadder[1].status, 'FUTURO');
+  assert.equal(slaWithoutProtocol.escalationLadder[2].status, 'FUTURO');
+
+  // 2. Com protocolo confirmado no Passo 1 há 15 dias (prazo 10d): Passo 1 concluído, Passo 2 liberado como lembrete, Passo 3 segue futuro!
+  const confirmed15DaysAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString();
+  const slaWithProtocol = evaluateSlaAndEscalation(
+    {
+      status: 'COMPETENCIA_MAPEADA',
+      createdAt: created25DaysAgo,
+      resolvedAt: null,
+      corroborationCount: 4,
+      dePara: ilum,
+      protocolTracking: {
+        confirmedStage: 1,
+        lastConfirmedAt: confirmed15DaysAgo,
+        lastConfirmedChannel: 'Portal SP156',
+        lastConfirmedNote: 'Protocolado há 15 dias sem resposta.'
+      }
+    },
+    sp
+  );
+
+  assert.equal(slaWithProtocol.reminderStatus, 'HORA_DE_COBRAR_PROXIMO');
+  assert.equal(slaWithProtocol.isOverdue, true);
+  assert.ok(slaWithProtocol.overdueDays >= 4);
+  assert.equal(slaWithProtocol.recommendedStatus, 'ESCALONAVEL');
+  assert.equal(slaWithProtocol.escalationLadder[0].status, 'CONCLUIDO');
+  assert.equal(slaWithProtocol.escalationLadder[1].status, 'DISPONIVEL_ESCALONAMENTO');
+  assert.equal(slaWithProtocol.escalationLadder[2].status, 'FUTURO');
   assert.equal(isTransitionAllowed('RESOLVIDO', 'PRAZO_VENCIDO'), false);
   assert.equal(isTransitionAllowed('ESCALONAVEL', 'RESOLVIDO'), true);
 });

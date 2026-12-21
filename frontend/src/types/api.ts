@@ -138,6 +138,42 @@ export interface ReliabilityBreakdown {
   methodologicalWarning: string;
 }
 
+export type PostType =
+  | 'ALERTA_AGORA'
+  | 'COBRANCA_BAIRRO'
+  | 'TRANSPORTE_VIA'
+  | 'NOTICIA_PORTAL'
+  | 'CONQUISTA';
+
+export type AuthorRole = 'SEGUIDOR_ANONIMO' | 'PORTAL_COMUNITARIO';
+
+export type ReminderStatus =
+  | 'SEM_PROTOCOLO'
+  | 'AGUARDANDO_PRAZO'
+  | 'HORA_DE_COBRAR_PROXIMO'
+  | 'RESOLVIDO';
+
+export type SignalSortMode = 'recentes' | 'populares' | 'cobranca';
+
+export interface CommunityPortal {
+  id: string;
+  name: string;
+  handle: string;
+  cityScope: string;
+  ibgeCodes: string[];
+  tagline: string;
+  accentColor: string;
+  badgeInitials: string;
+  isDemoPortal: boolean;
+}
+
+export interface ProtocolTracking {
+  confirmedStage: 0 | 1 | 2 | 3 | 4;
+  lastConfirmedAt: string | null;
+  lastConfirmedChannel: string | null;
+  lastConfirmedNote: string | null;
+}
+
 export interface EscalationStep {
   level: 1 | 2 | 3 | 4;
   organ: string;
@@ -153,9 +189,14 @@ export interface EscalationStep {
 export interface SlaEvaluation {
   slaDays: number;
   daysOpen: number;
+  daysSinceLastProtocol: number | null;
   daysRemaining: number;
   isOverdue: boolean;
   overdueDays: number;
+  confirmedStage: 0 | 1 | 2 | 3 | 4;
+  reminderStatus: ReminderStatus;
+  reminderHeadline: string;
+  honestyNotice: string;
   recommendedStatus: SignalStatus;
   currentResponsibleOrgan: string;
   nextEscalationStep: EscalationStep | null;
@@ -182,6 +223,11 @@ export interface CorroborationRecord {
 export interface EnrichedSignal {
   id: string;
   protocolCode: string;
+  portalId: string;
+  portal: CommunityPortal;
+  postType: PostType;
+  authorRole: AuthorRole;
+  headline: string;
   ibgeCode: string;
   municipalityName: string;
   uf: string;
@@ -191,6 +237,7 @@ export interface EnrichedSignal {
   shift: TimeShift;
   description: string;
   status: SignalStatus;
+  protocolTracking: ProtocolTracking;
   corroborationCount: number;
   isSyntheticDemo: boolean;
   syntheticOriginNote: string | null;

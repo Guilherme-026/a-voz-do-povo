@@ -242,6 +242,37 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
     const customDossier = (await customDossierRes.json()) as { plainTextProtocol: string; whatsappMessage: string };
     assert.ok(customDossier.plainTextProtocol.includes('Ouro Preto/MG'));
     assert.ok(customDossier.whatsappMessage.includes('Ouro Preto/MG'));
+
+    // 12. Versão 2.0: Catálogo de Portais Comunitários + filtro na timeline + confirmação real de protocolo (lembrete honesto)
+    const portalsRes = await fetch(`${srv.baseUrl}/api/catalog/portals`);
+    assert.equal(portalsRes.status, 200);
+    const portalsJson = (await portalsRes.json()) as { total: number; items: Array<{ id: string; name: string }> };
+    assert.ok(portalsJson.total >= 5);
+
+    const zlFeedRes = await fetch(`${srv.baseUrl}/api/signals?portalId=portal-zl-alerta&sort=cobranca`);
+    assert.equal(zlFeedRes.status, 200);
+    const zlFeed = (await zlFeedRes.json()) as { total: number; items: Array<{ portal: { id: string } }> };
+    assert.ok(zlFeed.total >= 1);
+    assert.equal(zlFeed.items[0].portal.id, 'portal-zl-alerta');
+
+    const checkinRes = await fetch(`${srv.baseUrl}/api/signals/${customMunJson.signal.id}/protocol-checkin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        stage: 1,
+        channelName: 'Prefeitura de Ouro Preto — Ouvidoria',
+        note: 'Protocolo aberto hoje no portal da Prefeitura pelos pais da escola.'
+      })
+    });
+    assert.equal(checkinRes.status, 200);
+    const checkinJson = (await checkinRes.json()) as {
+      protocolTracking: { confirmedStage: number };
+      sla: { reminderStatus: string; escalationLadder: Array<{ status: string }> };
+    };
+    assert.equal(checkinJson.protocolTracking.confirmedStage, 1);
+    assert.equal(checkinJson.sla.reminderStatus, 'AGUARDANDO_PRAZO');
+    assert.equal(checkinJson.sla.escalationLadder[0].status, 'CONCLUIDO');
+    assert.equal(checkinJson.sla.escalationLadder[1].status, 'FUTURO');
   } finally {
     await srv.close();
   }

@@ -1,13 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  CategoryCatalogItem,
+  CommunityPortal,
   DashboardSummary,
   EnrichedSignal,
-  GovernmentSphere,
   MunicipalityCatalogItem,
-  ReliabilityLevel,
-  SignalCategory,
-  SignalStatus
+  PostType,
+  SignalSortMode
 } from '../types/api';
 
 interface SignalBoardProps {
@@ -16,38 +14,43 @@ interface SignalBoardProps {
   emptyStateMessage: string | null;
   dataNotice: string;
   loading: boolean;
+  portals: CommunityPortal[];
   municipalities: MunicipalityCatalogItem[];
-  categories: CategoryCatalogItem[];
   filters: {
+    portalId: string;
+    postType: PostType | '';
     ibgeCode: string;
-    category: SignalCategory | '';
-    sphere: GovernmentSphere | '';
-    status: SignalStatus | '';
-    reliabilityLevel: ReliabilityLevel | '';
     search: string;
+    sort: SignalSortMode;
   };
+  confirmedIds: Record<string, boolean>;
   onChangeFilter: (patch: Partial<SignalBoardProps['filters']>) => void;
   onClearFilters: () => void;
   onSelectSignal: (id: string) => void;
-  onGoRegister: () => void;
-  onGoOfficialData: () => void;
+  onQuickConfirm: (signal: EnrichedSignal) => Promise<void>;
+  onGoRegister: (portalId?: string) => void;
+  onOpenEmergency: () => void;
+  onGoPortals: () => void;
 }
 
-const STATUS_LABELS: Record<SignalStatus, string> = {
-  SINALIZADO: 'Sinalizado',
-  CONSOLIDADO: 'Consolidado',
-  COMPETENCIA_MAPEADA: 'Competência mapeada',
-  PRAZO_VENCIDO: 'Prazo vencido',
-  ESCALONAVEL: 'Pronto para escalonar',
-  ACAO_REGISTRADA: 'Ação registrada',
-  RESOLVIDO: 'Resolvido'
+const POST_TYPE_META: Record<PostType, { label: string; badgeClass: string }> = {
+  ALERTA_AGORA: { label: '🚨 Alerta Agora', badgeClass: 'post-pill-alert' },
+  TRANSPORTE_VIA: { label: '🚌 Transporte & Via', badgeClass: 'post-pill-transport' },
+  COBRANCA_BAIRRO: { label: '📢 Cobrança no Bairro', badgeClass: 'post-pill-demand' },
+  NOTICIA_PORTAL: { label: '📰 Aviso do Portal', badgeClass: 'post-pill-news' },
+  CONQUISTA: { label: '✅ Conquista do Bairro', badgeClass: 'post-pill-victory' }
 };
 
-const SPHERE_LABELS: Record<GovernmentSphere, string> = {
-  MUNICIPIO: 'Município',
-  ESTADO: 'Estado',
-  CONJUNTA: 'Município + Estado'
-};
+function formatRelativeTime(iso: string): string {
+  const diffMs = Math.max(0, Date.now() - new Date(iso).getTime());
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return mins <= 1 ? 'agora há pouco' : `há ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `há ${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'ontem';
+  return `há ${days} dias`;
+}
 
 export const SignalBoard: React.FC<SignalBoardProps> = ({
   items,
@@ -55,259 +58,425 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
   emptyStateMessage,
   dataNotice,
   loading,
+  portals,
   municipalities,
-  categories,
   filters,
+  confirmedIds,
   onChangeFilter,
   onClearFilters,
   onSelectSignal,
+  onQuickConfirm,
   onGoRegister,
-  onGoOfficialData
+  onOpenEmergency,
+  onGoPortals
 }) => {
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
   const hasActiveFilters = Boolean(
-    filters.ibgeCode ||
-      filters.category ||
-      filters.sphere ||
-      filters.status ||
-      filters.reliabilityLevel ||
-      filters.search.trim()
+    filters.portalId || filters.postType || filters.ibgeCode || filters.search.trim()
   );
 
+  const selectedPortal = portals.find((p) => p.id === filters.portalId) || null;
+
+  const handleConfirmClick = async (signal: EnrichedSignal) => {
+    if (confirmedIds[signal.id] || signal.status === 'RESOLVIDO') return;
+    setConfirmingId(signal.id);
+    try {
+      await onQuickConfirm(signal);
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
+  const buildWhatsappHref = (signal: EnrichedSignal) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?ponto=${encodeURIComponent(signal.id)}`;
+    const text = [
+      `📢 *${signal.portal.name}* (${signal.zone} — ${signal.municipalityName}/${signal.uf})`,
+      `*${signal.headline}*`,
+      `👥 ${signal.corroborationCount} morador(es) confirmaram.`,
+      `👉 Veja na timeline e confirme anonimamente:`,
+      shareUrl
+    ].join('\n');
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
+
   return (
-    <div>
-      <section className="hero-section" aria-labelledby="hero-heading">
-        <div>
-          <h1 id="hero-heading">A voz da periferia traduzida em dado confiável e cobrança pública</h1>
-          <p>
-            Registre pontos críticos do seu bairro sem expor dados pessoais, descubra se a responsabilidade
-            é da Prefeitura ou do Estado, acompanhe prazos vencidos e gere dossiês prontos para cobrar
-            Ouvidorias, CONSEGs e o Ministério Público.
-          </p>
-          <div className="hero-actions">
-            <button id="hero-btn-register" type="button" className="btn btn-light" onClick={onGoRegister}>
-              + Relatar problema no bairro
-            </button>
+    <div className="timeline-shell">
+      {/* Horizontal Portals / Channels Strip */}
+      <section className="portal-strip-wrap" aria-label="Canais e portais comunitários">
+        <div className="portal-strip">
+          <button
+            id="portal-chip-all"
+            type="button"
+            className={`portal-chip ${filters.portalId === '' ? 'active' : ''}`}
+            onClick={() => onChangeFilter({ portalId: '' })}
+          >
+            <span className="portal-chip-avatar" style={{ background: '#0b2545' }}>
+              ★
+            </span>
+            <span className="portal-chip-meta">
+              <strong>Todos os Portais</strong>
+              <small>Timeline completa</small>
+            </span>
+          </button>
+
+          {portals.map((portal) => (
             <button
-              id="hero-btn-official"
+              key={portal.id}
+              id={`portal-chip-${portal.id}`}
               type="button"
-              className="btn btn-outline-light"
-              onClick={onGoOfficialData}
+              className={`portal-chip ${filters.portalId === portal.id ? 'active' : ''}`}
+              onClick={() => onChangeFilter({ portalId: portal.id })}
             >
-              Ver dados oficiais e mapa da burocracia
+              <span className="portal-chip-avatar" style={{ background: portal.accentColor }}>
+                {portal.badgeInitials}
+              </span>
+              <span className="portal-chip-meta">
+                <strong>{portal.name}</strong>
+                <small>{portal.handle}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div className="timeline-layout">
+        {/* Main Feed Column */}
+        <div className="timeline-main">
+          {/* Quick Composer Prompt */}
+          <div className="composer-prompt">
+            <div>
+              <div className="composer-prompt-title">
+                {selectedPortal ? `${selectedPortal.name} (${selectedPortal.handle})` : 'O que está acontecendo no seu bairro agora?'}
+              </div>
+              <div className="helper-text">
+                {selectedPortal
+                  ? selectedPortal.tagline
+                  : 'Envie um alerta de rua, transporte ou cobrança anônima — sem cadastro e sem dados pessoais.'}
+              </div>
+            </div>
+            <button
+              id="hero-btn-register"
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => onGoRegister(filters.portalId || undefined)}
+            >
+              + Publicar na timeline
             </button>
           </div>
-        </div>
 
-        <aside className="hero-victories-panel" aria-label="Placar de Pequenas Vitórias e visibilidade">
-          <div className="hero-victories-label">Placar de Visibilidade e Pequenas Vitórias</div>
-          <div className="hero-metrics-grid">
-            <div className="hero-metric victory">
-              <strong>{summary ? summary.resolvedSignals : '—'}</strong>
-              <span>Pequenas vitórias resolvidas</span>
+          {/* Post Type Pills + Compact Search & Sort */}
+          <div className="feed-controls">
+            <div className="post-type-pills" role="tablist" aria-label="Filtrar por tipo de publicação">
+              <button
+                type="button"
+                className={`pill-btn ${filters.postType === '' ? 'active' : ''}`}
+                onClick={() => onChangeFilter({ postType: '' })}
+              >
+                Tudo
+              </button>
+              <button
+                type="button"
+                className={`pill-btn ${filters.postType === 'ALERTA_AGORA' ? 'active' : ''}`}
+                onClick={() => onChangeFilter({ postType: 'ALERTA_AGORA' })}
+              >
+                🚨 Alerta Agora
+              </button>
+              <button
+                type="button"
+                className={`pill-btn ${filters.postType === 'TRANSPORTE_VIA' ? 'active' : ''}`}
+                onClick={() => onChangeFilter({ postType: 'TRANSPORTE_VIA' })}
+              >
+                🚌 Transporte
+              </button>
+              <button
+                type="button"
+                className={`pill-btn ${filters.postType === 'COBRANCA_BAIRRO' ? 'active' : ''}`}
+                onClick={() => onChangeFilter({ postType: 'COBRANCA_BAIRRO' })}
+              >
+                📢 Cobrança
+              </button>
+              <button
+                type="button"
+                className={`pill-btn ${filters.postType === 'NOTICIA_PORTAL' ? 'active' : ''}`}
+                onClick={() => onChangeFilter({ postType: 'NOTICIA_PORTAL' })}
+              >
+                📰 Avisos
+              </button>
+              <button
+                type="button"
+                className={`pill-btn ${filters.postType === 'CONQUISTA' ? 'active' : ''}`}
+                onClick={() => onChangeFilter({ postType: 'CONQUISTA' })}
+              >
+                ✅ Conquistas
+              </button>
             </div>
-            <div className="hero-metric alert">
-              <strong>{summary ? summary.overdueSignals : '—'}</strong>
-              <span>Pontos com prazo vencido</span>
+
+            <div className="feed-search-row">
+              <input
+                id="filter-search"
+                type="search"
+                className="input"
+                placeholder="Buscar bairro, estação, portal ou assunto..."
+                value={filters.search}
+                onChange={(e) => onChangeFilter({ search: e.target.value })}
+              />
+
+              <select
+                id="filter-municipality"
+                className="select"
+                aria-label="Filtrar por cidade"
+                value={filters.ibgeCode}
+                onChange={(e) => onChangeFilter({ ibgeCode: e.target.value })}
+              >
+                <option value="">Todas as cidades</option>
+                {municipalities.map((m) => (
+                  <option key={m.ibgeCode} value={m.ibgeCode}>
+                    {m.name}/{m.uf}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                id="filter-sort"
+                className="select"
+                aria-label="Ordenar timeline"
+                value={filters.sort}
+                onChange={(e) => onChangeFilter({ sort: e.target.value as SignalSortMode })}
+              >
+                <option value="recentes">Mais recentes</option>
+                <option value="populares">Mais confirmados</option>
+                <option value="cobranca">Hora de cobrar</option>
+              </select>
             </div>
-            <div className="hero-metric">
-              <strong>{summary ? summary.totalSignals : '—'}</strong>
-              <span>Pontos no recorte atual</span>
-            </div>
-            <div className="hero-metric">
-              <strong>{summary ? summary.totalCorroborations : '—'}</strong>
-              <span>Confirmações da comunidade</span>
-            </div>
-          </div>
-        </aside>
-      </section>
-
-      <section className="filter-panel" aria-label="Filtros do mural territorial">
-        <div className="filter-grid">
-          <div className="field-group">
-            <label htmlFor="filter-municipality">Cidade</label>
-            <select
-              id="filter-municipality"
-              className="select"
-              value={filters.ibgeCode}
-              onChange={(e) => onChangeFilter({ ibgeCode: e.target.value })}
-            >
-              <option value="">Todas as cidades ({municipalities.length})</option>
-              {municipalities.map((m) => (
-                <option key={m.ibgeCode} value={m.ibgeCode}>
-                  {m.name}/{m.uf}
-                </option>
-              ))}
-            </select>
           </div>
 
-          <div className="field-group">
-            <label htmlFor="filter-sphere">Quem é responsável?</label>
-            <select
-              id="filter-sphere"
-              className="select"
-              value={filters.sphere}
-              onChange={(e) => onChangeFilter({ sphere: e.target.value as GovernmentSphere | '' })}
-            >
-              <option value="">Todos os órgãos</option>
-              <option value="MUNICIPIO">Prefeitura / Guarda Municipal</option>
-              <option value="ESTADO">Governo do Estado (PM / PC)</option>
-              <option value="CONJUNTA">Prefeitura + Estado juntos</option>
-            </select>
-          </div>
-
-          <div className="field-group">
-            <label htmlFor="filter-category">Tipo de problema</label>
-            <select
-              id="filter-category"
-              className="select"
-              value={filters.category}
-              onChange={(e) => onChangeFilter({ category: e.target.value as SignalCategory | '' })}
-            >
-              <option value="">Todos os problemas</option>
-              {categories.map((cat) => (
-                <option key={cat.category} value={cat.category}>
-                  {cat.categoryLabel}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field-group">
-            <label htmlFor="filter-status">Situação / Prazo</label>
-            <select
-              id="filter-status"
-              className="select"
-              value={filters.status}
-              onChange={(e) => onChangeFilter({ status: e.target.value as SignalStatus | '' })}
-            >
-              <option value="">Todos os status</option>
-              <option value="ESCALONAVEL">Pronto para escalonar</option>
-              <option value="PRAZO_VENCIDO">Prazo vencido</option>
-              <option value="COMPETENCIA_MAPEADA">Competência mapeada</option>
-              <option value="CONSOLIDADO">Consolidado</option>
-              <option value="ACAO_REGISTRADA">Ação registrada</option>
-              <option value="RESOLVIDO">Resolvido (Pequena Vitória)</option>
-            </select>
-          </div>
-
-          <div className="field-group">
-            <label htmlFor="filter-search">Buscar bairro, trecho ou protocolo</label>
-            <input
-              id="filter-search"
-              type="search"
-              className="input"
-              placeholder="Ex.: Itaquera, iluminação, AVP..."
-              value={filters.search}
-              onChange={(e) => onChangeFilter({ search: e.target.value })}
-            />
-          </div>
-        </div>
-      </section>
-
-      {dataNotice && (
-        <div className="data-notice">
-          <span>{dataNotice}</span>
           {hasActiveFilters && (
-            <button id="btn-clear-filters-top" type="button" className="btn btn-secondary btn-sm" onClick={onClearFilters}>
-              Limpar filtros
-            </button>
-          )}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="state-card" role="status" aria-live="polite">
-          <h3>Carregando pontos do mural...</h3>
-          <p>Consultando os relatos públicos e indicadores da região.</p>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="state-card" role="status">
-          <h3>Nenhum ponto encontrado neste filtro</h3>
-          <p>{emptyStateMessage || 'Nenhum ponto corresponde à seleção atual.'}</p>
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px' }}>
-            {hasActiveFilters && (
-              <button id="btn-clear-filters-empty" type="button" className="btn btn-secondary" onClick={onClearFilters}>
+            <div className="active-filter-bar">
+              <span>Mostrando {items.length} publicação(ões) no filtro atual.</span>
+              <button
+                id="btn-clear-filters-top"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onClearFilters}
+              >
                 Limpar filtros
               </button>
-            )}
-            <button id="btn-register-empty" type="button" className="btn btn-primary" onClick={onGoRegister}>
-              Relatar novo problema
+            </div>
+          )}
+
+          {/* Feed Stream */}
+          {loading ? (
+            <div className="state-card" role="status" aria-live="polite">
+              <h3>Atualizando timeline...</h3>
+              <p>Carregando alertas, avisos de portais e lembretes de cobrança.</p>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="state-card" role="status">
+              <h3>Nada por aqui neste filtro</h3>
+              <p>{emptyStateMessage || 'Nenhuma publicação encontrada.'}</p>
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
+                {hasActiveFilters && (
+                  <button id="btn-clear-filters-empty" type="button" className="btn btn-secondary" onClick={onClearFilters}>
+                    Ver timeline completa
+                  </button>
+                )}
+                <button
+                  id="btn-register-empty"
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => onGoRegister(filters.portalId || undefined)}
+                >
+                  + Enviar primeiro relato
+                </button>
+              </div>
+            </div>
+          ) : (
+            <section className="feed-stream" aria-label="Timeline comunitária">
+              {items.map((signal) => {
+                const postMeta = POST_TYPE_META[signal.postType] || POST_TYPE_META.COBRANCA_BAIRRO;
+                const alreadyConfirmed = Boolean(confirmedIds[signal.id]);
+                const reminderClass =
+                  signal.sla.reminderStatus === 'RESOLVIDO'
+                    ? 'reminder-resolved'
+                    : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
+                      ? 'reminder-urgent'
+                      : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
+                        ? 'reminder-waiting'
+                        : 'reminder-none';
+
+                return (
+                  <article key={signal.id} className="feed-card">
+                    <header className="feed-card-top">
+                      <button
+                        type="button"
+                        className="feed-portal-btn"
+                        onClick={() => onChangeFilter({ portalId: signal.portal.id })}
+                        title={`Filtrar pelo canal ${signal.portal.name}`}
+                      >
+                        <span className="portal-avatar sm" style={{ background: signal.portal.accentColor }}>
+                          {signal.portal.badgeInitials}
+                        </span>
+                        <span className="feed-portal-info">
+                          <strong>{signal.portal.name}</strong>
+                          <small>
+                            {signal.zone} · {signal.municipalityName}/{signal.uf} · {formatRelativeTime(signal.createdAt)}
+                          </small>
+                        </span>
+                      </button>
+
+                      <div className="badge-row">
+                        <span className={`post-pill ${postMeta.badgeClass}`}>{postMeta.label}</span>
+                        {signal.isSyntheticDemo && <span className="badge badge-demo">DEMO</span>}
+                      </div>
+                    </header>
+
+                    <div
+                      className="feed-card-body"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onSelectSignal(signal.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') onSelectSignal(signal.id);
+                      }}
+                    >
+                      <h2 className="feed-headline">{signal.headline}</h2>
+                      <p className="feed-desc">{signal.description}</p>
+
+                      {signal.evidence?.type === 'IMAGEM_AMBIENTE' && signal.evidence.dataUrl && (
+                        <img
+                          src={signal.evidence.dataUrl}
+                          alt={signal.evidence.caption}
+                          className="feed-photo"
+                        />
+                      )}
+                    </div>
+
+                    {/* Honest 1-line Reminder Strip */}
+                    <div className={`reminder-strip ${reminderClass}`}>
+                      <span>
+                        {signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
+                          ? '⏰ '
+                          : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
+                            ? '⏳ '
+                            : signal.sla.reminderStatus === 'RESOLVIDO'
+                              ? '✅ '
+                              : '📌 '}
+                        {signal.sla.reminderHeadline}
+                      </span>
+                    </div>
+
+                    <footer className="feed-card-actions">
+                      {signal.status !== 'RESOLVIDO' ? (
+                        <button
+                          id={`btn-quick-confirm-${signal.id}`}
+                          type="button"
+                          className={`feed-action-btn ${alreadyConfirmed ? 'confirmed' : ''}`}
+                          onClick={() => void handleConfirmClick(signal)}
+                          disabled={alreadyConfirmed || confirmingId === signal.id}
+                        >
+                          {confirmingId === signal.id
+                            ? 'Confirmando...'
+                            : alreadyConfirmed
+                              ? `✓ Você confirmou (${signal.corroborationCount})`
+                              : `👍 Também vi (${signal.corroborationCount})`}
+                        </button>
+                      ) : (
+                        <span className="feed-action-static">
+                          🎉 {signal.corroborationCount} morador(es) apoiaram
+                        </span>
+                      )}
+
+                      <button
+                        id={`btn-open-signal-${signal.id}`}
+                        type="button"
+                        className="feed-action-btn primary-tint"
+                        onClick={() => onSelectSignal(signal.id)}
+                      >
+                        💬 Vozes ({signal.corroborations.length}) · Cobrar
+                      </button>
+
+                      <a
+                        href={buildWhatsappHref(signal)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="feed-action-btn whatsapp-tint"
+                      >
+                        WhatsApp ↗
+                      </a>
+                    </footer>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+
+          {dataNotice && (
+            <p className="helper-text" style={{ marginTop: '14px', textAlign: 'center' }}>
+              {dataNotice}
+            </p>
+          )}
+        </div>
+
+        {/* Clean Right Sidebar */}
+        <aside className="timeline-rail" aria-label="Resumo da rede e ajuda rápida">
+          <div className="panel rail-card">
+            <h3 className="rail-title">Resumo da Rede</h3>
+            <div className="rail-stats">
+              <div className="rail-stat">
+                <strong>{summary ? summary.activeSignals : '—'}</strong>
+                <span>Em aberto</span>
+              </div>
+              <div className="rail-stat warn">
+                <strong>{summary ? summary.overdueSignals : '—'}</strong>
+                <span>Lembretes ativos</span>
+              </div>
+              <div className="rail-stat win">
+                <strong>{summary ? summary.resolvedSignals : '—'}</strong>
+                <span>Conquistas</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="panel rail-card">
+            <h3 className="rail-title">Como funciona o lembrete real</h3>
+            <ol className="rail-steps">
+              <li>
+                <strong>Seguidor ou portal publica</strong> na timeline sem cadastro e sem expor dados pessoais.
+              </li>
+              <li>
+                <strong>Alguém protocolou no 156/PM?</strong> Marca no post com 1 clique — o sistema não inventa
+                andamento automático.
+              </li>
+              <li>
+                <strong>Passou do prazo sem retorno?</strong> Acende o lembrete com texto pronto para cobrar o
+                próximo órgão.
+              </li>
+            </ol>
+            <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={onGoPortals}>
+              Ver todos os portais da rede →
             </button>
           </div>
-        </div>
-      ) : (
-        <section className="signals-grid" aria-label="Lista de pontos territoriais">
-          {items.map((signal) => {
-            const sphereClass = `badge-sphere-${signal.dePara.primarySphere.toLowerCase()}`;
-            const statusClass =
-              signal.status === 'RESOLVIDO'
-                ? 'badge-resolved'
-                : signal.sla.isOverdue || signal.status === 'ESCALONAVEL' || signal.status === 'PRAZO_VENCIDO'
-                  ? 'badge-overdue'
-                  : 'badge-active';
 
-            return (
-              <article key={signal.id} className="signal-card">
-                <div className="signal-card-head">
-                  <span className="signal-protocol">{signal.protocolCode}</span>
-                  <div className="badge-row">
-                    {signal.isSyntheticDemo && <span className="badge badge-demo">DADO SINTÉTICO (DEMO)</span>}
-                    <span className={`badge ${statusClass}`}>{STATUS_LABELS[signal.status]}</span>
-                  </div>
-                </div>
-
-                <div>
-                  <h2 className="signal-title">{signal.dePara.categoryLabel}</h2>
-                  <p className="signal-location">
-                    <strong>
-                      {signal.municipalityName}/{signal.uf}
-                    </strong>{' '}
-                    · {signal.zone}
-                  </p>
-                </div>
-
-                <p className="signal-desc">{signal.description}</p>
-
-                <div className="badge-row">
-                  <span className={`badge ${sphereClass}`}>
-                    Responsável: {SPHERE_LABELS[signal.dePara.primarySphere]}
-                  </span>
-                  <span className="badge badge-official">
-                    {signal.reliability.levelLabel} ({signal.reliability.score}/100)
-                  </span>
-                  {signal.evidence && (
-                    <span className="badge badge-demo">Com foto / prova</span>
-                  )}
-                </div>
-
-                <div className="signal-meta-bar">
-                  <span>
-                    <strong>{signal.corroborationCount}</strong> morador(es) confirmaram
-                  </span>
-                  <span>
-                    {signal.status === 'RESOLVIDO'
-                      ? 'Concluído no Placar de Vitórias'
-                      : signal.sla.isOverdue
-                        ? `Em atraso há ${signal.sla.overdueDays} dia(s)`
-                        : `${signal.sla.daysOpen} dia(s) aberto · prazo ${signal.sla.slaDays}d`}
-                  </span>
-                </div>
-
-                <div className="signal-card-actions">
-                  <button
-                    id={`btn-open-signal-${signal.id}`}
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => onSelectSignal(signal.id)}
-                  >
-                    Ver quem cobrar e apoiar
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </section>
-      )}
+          <div className="panel rail-card rail-emergency">
+            <h3 className="rail-title" style={{ color: '#991b1b' }}>
+              Acontecendo agora?
+            </h3>
+            <p className="helper-text" style={{ color: '#7f1d1d', margin: '0 0 10px' }}>
+              Esta timeline é comunitária e não aciona viaturas. Em risco imediato, ligue direto:
+            </p>
+            <button
+              id="btn-rail-emergency"
+              type="button"
+              className="btn btn-danger-solid btn-sm"
+              style={{ width: '100%' }}
+              onClick={onOpenEmergency}
+            >
+              🚨 Abrir 190 · 180 · 181 e B.O. Online
+            </button>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 };

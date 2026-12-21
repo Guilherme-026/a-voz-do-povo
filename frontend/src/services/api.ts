@@ -1,5 +1,7 @@
 import {
+  AuthorRole,
   CategoryCatalogItem,
+  CommunityPortal,
   DossierResponse,
   EnrichedSignal,
   EvidenceType,
@@ -8,8 +10,10 @@ import {
   MunicipalityCatalogItem,
   OfficialIndicator,
   PiiViolation,
+  PostType,
   ReliabilityLevel,
   SignalCategory,
+  SignalSortMode,
   SignalStatus,
   SignalsListResponse,
   SimilarSignalSummary,
@@ -56,7 +60,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiClientError(
       0,
       'NETWORK_ERROR',
-      'Não foi possível conectar ao servidor no momento. Verifique sua conexão e tente novamente (falha de consulta não significa ausência de registros).'
+      'Não foi possível conectar ao servidor no momento. Verifique sua conexão e tente novamente.'
     );
   }
 
@@ -82,6 +86,9 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getPortals: () =>
+    requestJson<{ total: number; items: CommunityPortal[] }>('/catalog/portals'),
+
   getMunicipalities: () =>
     requestJson<{ total: number; standard: string; items: MunicipalityCatalogItem[] }>(
       '/catalog/municipalities'
@@ -101,20 +108,26 @@ export const api = {
   },
 
   listSignals: (filters: {
+    portalId?: string;
+    postType?: PostType | '';
     ibgeCode?: string;
     category?: SignalCategory | '';
     sphere?: GovernmentSphere | '';
     status?: SignalStatus | '';
     reliabilityLevel?: ReliabilityLevel | '';
     search?: string;
+    sort?: SignalSortMode;
   }) => {
     const params = new URLSearchParams();
+    if (filters.portalId) params.set('portalId', filters.portalId);
+    if (filters.postType) params.set('postType', filters.postType);
     if (filters.ibgeCode) params.set('ibgeCode', filters.ibgeCode);
     if (filters.category) params.set('category', filters.category);
     if (filters.sphere) params.set('sphere', filters.sphere);
     if (filters.status) params.set('status', filters.status);
     if (filters.reliabilityLevel) params.set('reliabilityLevel', filters.reliabilityLevel);
     if (filters.search?.trim()) params.set('search', filters.search.trim());
+    if (filters.sort) params.set('sort', filters.sort);
     const qs = params.toString();
     return requestJson<SignalsListResponse>(`/signals${qs ? `?${qs}` : ''}`);
   },
@@ -139,6 +152,10 @@ export const api = {
   getSignal: (id: string) => requestJson<EnrichedSignal>(`/signals/${encodeURIComponent(id)}`),
 
   createSignal: (body: {
+    portalId?: string;
+    postType?: PostType;
+    authorRole?: AuthorRole;
+    headline?: string;
     ibgeCode?: string;
     customMunicipality?: {
       name: string;
@@ -173,6 +190,15 @@ export const api = {
 
   corroborateSignal: (id: string, body: { shiftObserved: TimeShift; contextNote?: string }) =>
     requestJson<EnrichedSignal>(`/signals/${encodeURIComponent(id)}/corroborate`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+
+  recordProtocolCheckin: (
+    id: string,
+    body: { stage: 1 | 2 | 3 | 4; channelName?: string; note: string }
+  ) =>
+    requestJson<EnrichedSignal>(`/signals/${encodeURIComponent(id)}/protocol-checkin`, {
       method: 'POST',
       body: JSON.stringify(body)
     }),

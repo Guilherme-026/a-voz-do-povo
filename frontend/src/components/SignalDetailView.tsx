@@ -12,16 +12,18 @@ import { api, ApiClientError } from '../services/api';
 interface SignalDetailViewProps {
   signal: EnrichedSignal;
   similarHint?: Array<{ id: string; protocolCode: string; locationReference: string; corroborationCount: number }>;
+  alreadyConfirmed: boolean;
+  onMarkConfirmed: (id: string) => void;
   onUpdated: (updated: EnrichedSignal) => void;
   onBack: () => void;
   onSelectOther: (id: string) => void;
 }
 
 const STEP_STATUS_LABEL: Record<string, string> = {
-  CONCLUIDO: 'Etapa percorrida',
-  ATUAL: 'Órgão atual (no prazo)',
-  DISPONIVEL_ESCALONAMENTO: 'Liberado para cobrar agora',
-  FUTURO: 'Próximo passo se continuar sem resposta'
+  CONCLUIDO: 'Protocolo confirmado',
+  ATUAL: '1º passo pendente',
+  DISPONIVEL_ESCALONAMENTO: 'Lembrete ativo: cobrar agora',
+  FUTURO: 'Aguardando etapa anterior'
 };
 
 const SHIFT_LABELS: Record<TimeShift, string> = {
@@ -29,7 +31,7 @@ const SHIFT_LABELS: Record<TimeShift, string> = {
   TARDE: 'Tarde',
   NOITE: 'Noite',
   MADRUGADA: 'Madrugada',
-  RECORRENTE: 'O dia todo / recorrente'
+  RECORRENTE: 'Recorrente'
 };
 
 function escapeHtml(text: string): string {
@@ -44,6 +46,8 @@ function escapeHtml(text: string): string {
 export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
   signal,
   similarHint,
+  alreadyConfirmed,
+  onMarkConfirmed,
   onUpdated,
   onBack,
   onSelectOther
@@ -52,8 +56,14 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
   const [contextNote, setContextNote] = useState('');
   const [corroborating, setCorroborating] = useState(false);
 
+  // Honest protocol check-in state
+  const [checkinStage, setCheckinStage] = useState<1 | 2 | 3 | 4 | null>(null);
+  const [checkinChannel, setCheckinChannel] = useState('');
+  const [checkinNote, setCheckinNote] = useState('');
+  const [savingCheckin, setSavingCheckin] = useState(false);
+
   const [newStatus, setNewStatus] = useState<SignalStatus>(
-    signal.status === 'RESOLVIDO' ? 'RESOLVIDO' : 'ACAO_REGISTRADA'
+    signal.status === 'RESOLVIDO' ? 'RESOLVIDO' : 'RESOLVIDO'
   );
   const [publicNote, setPublicNote] = useState('');
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -77,24 +87,14 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
   }, [signal.id]);
 
   const whatsappShareUrl = useMemo(() => {
-    const prazoTexto =
-      signal.status === 'RESOLVIDO'
-        ? '✅ Ponto resolvido pela cobrança coletiva!'
-        : signal.sla.isOverdue
-          ? `⏱️ Já são *${signal.sla.daysOpen} dias* aberto (${signal.sla.overdueDays} dias de atraso sobre o prazo de ${signal.sla.slaDays}d).`
-          : `⏱️ Aberto há *${signal.sla.daysOpen} dia(s)* (prazo de referência: ${signal.sla.slaDays}d).`;
-
     const msg = [
-      `📢 *Cobrança comunitária em ${signal.zone} (${signal.municipalityName}/${signal.uf})*`,
-      `Protocolo: ${signal.protocolCode}`,
-      `Problema: ${signal.dePara.categoryLabel} — ${signal.locationReference}.`,
-      `👥 *${signal.corroborationCount} morador(es)* já confirmaram este ponto.`,
-      prazoTexto,
-      `🏛️ Quem deve resolver: ${signal.dePara.primaryOrgan}.`,
-      `👉 Você também passa por aí? Confirme anonimamente (sem cadastro) para fortalecer a cobrança:`,
+      `📢 *${signal.portal.name}* — ${signal.zone} (${signal.municipalityName}/${signal.uf})`,
+      `*${signal.headline}*`,
+      `👥 *${signal.corroborationCount} morador(es)* já confirmaram.`,
+      `📌 ${signal.sla.reminderHeadline}`,
+      `👉 Veja na timeline e confirme anonimamente:`,
       directShareUrl
     ].join('\n');
-
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   }, [signal, directShareUrl]);
 
@@ -104,7 +104,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
     } catch {
-      setErrorMessage('Não foi possível copiar o link automaticamente. Copie o endereço na barra do navegador.');
+      setErrorMessage('Não foi possível copiar o link automaticamente.');
     }
   };
 
@@ -120,20 +120,52 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
         shiftObserved,
         contextNote: contextNote.trim() || undefined
       });
+      onMarkConfirmed(signal.id);
       onUpdated(updated);
       setContextNote('');
+      setActionMessage(`Confirmação registrada! Agora são ${updated.corroborationCount} moradores confirmando.`);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        setPiiViolations(err.violations || []);
+      } else {
+        setErrorMessage('Falha ao registrar confirmação.');
+      }
+    } finally {
+      setCorroborating(false);
+    }
+  };
+
+  const handleProtocolCheckinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checkinStage) return;
+    setSavingCheckin(true);
+    setErrorMessage(null);
+    setActionMessage(null);
+    setPiiViolations([]);
+
+    try {
+      const updated = await api.recordProtocolCheckin(signal.id, {
+        stage: checkinStage,
+        channelName: checkinChannel.trim() || undefined,
+        note: checkinNote.trim()
+      });
+      onUpdated(updated);
+      setCheckinStage(null);
+      setCheckinChannel('');
+      setCheckinNote('');
       setActionMessage(
-        `Sua voz foi somada! Agora são ${updated.corroborationCount} confirmações neste local (força da cobrança: ${updated.reliability.score}/100).`
+        `Protocolo confirmado no Passo ${updated.protocolTracking.confirmedStage}! O lembrete de prazo agora conta a partir desta confirmação real.`
       );
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.message);
         setPiiViolations(err.violations || []);
       } else {
-        setErrorMessage('Falha ao registrar confirmação comunitária.');
+        setErrorMessage('Não foi possível registrar a confirmação de protocolo.');
       }
     } finally {
-      setCorroborating(false);
+      setSavingCheckin(false);
     }
   };
 
@@ -153,8 +185,8 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
       setPublicNote('');
       setActionMessage(
         newStatus === 'RESOLVIDO'
-          ? 'Pequena Vitória registrada! O ponto agora soma no Placar de Vitórias da cidade.'
-          : 'Retorno registrado na linha do tempo pública.'
+          ? 'Conquista do bairro registrada na timeline!'
+          : 'Atualização salva na linha do tempo.'
       );
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -191,7 +223,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
       const res = await api.verifyEvidence(signal.id);
       setVerifyResult(res);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Erro ao verificar integridade da evidência.');
+      setErrorMessage(err instanceof Error ? err.message : 'Erro ao verificar integridade.');
     } finally {
       setVerifying(false);
     }
@@ -199,8 +231,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
 
   const handleCopyDossier = async () => {
     if (!dossier) return;
-    const textToCopy = dossierTab === 'plain' ? dossier.plainTextProtocol : dossier.markdown;
-    await navigator.clipboard.writeText(textToCopy);
+    await navigator.clipboard.writeText(dossierTab === 'plain' ? dossier.plainTextProtocol : dossier.markdown);
     setCopiedDossier(true);
     setTimeout(() => setCopiedDossier(false), 2500);
   };
@@ -225,38 +256,23 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
     }
 
     const bodyText = escapeHtml(dossier.plainTextProtocol).replace(/\n/g, '<br/>');
-    const voicesHtml =
-      signal.corroborations.length > 0
-        ? `<h2>Vozes da Comunidade Registradas (${signal.corroborations.length})</h2><ul>${signal.corroborations
-            .map(
-              (c) =>
-                `<li><strong>${escapeHtml(new Date(c.createdAt).toLocaleDateString('pt-BR'))} (${escapeHtml(SHIFT_LABELS[c.shiftObserved])}):</strong> ${escapeHtml(
-                  c.contextNote || 'Confirmou que o problema persiste neste local.'
-                )}</li>`
-            )
-            .join('')}</ul>`
-        : '';
-
     const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
-<title>Dossiê de Cobrança — ${escapeHtml(dossier.protocolCode)}</title>
+<title>Cobrança Comunitária — ${escapeHtml(dossier.protocolCode)}</title>
 <style>
   body { font-family: Arial, Helvetica, sans-serif; color: #111827; max-width: 760px; margin: 28px auto; line-height: 1.55; font-size: 14px; }
   h1 { font-size: 20px; color: #0b2545; border-bottom: 2px solid #0b2545; padding-bottom: 8px; }
-  h2 { font-size: 15px; color: #0b2545; margin-top: 20px; }
   .box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px 16px; }
   .meta { font-size: 12px; color: #475569; margin-bottom: 14px; }
   .footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 11.5px; color: #475569; }
-  @media print { body { margin: 12mm; } }
 </style>
 </head>
 <body>
-  <h1>A Voz do Povo — Dossiê de Cobrança Cívica (${escapeHtml(dossier.protocolCode)})</h1>
-  <div class="meta">Gerado em ${escapeHtml(new Date(dossier.generatedAt).toLocaleString('pt-BR'))} · Link direto: ${escapeHtml(directShareUrl)}</div>
+  <h1>${escapeHtml(signal.headline)} (${escapeHtml(dossier.protocolCode)})</h1>
+  <div class="meta">Gerado em ${escapeHtml(new Date(dossier.generatedAt).toLocaleString('pt-BR'))} · ${escapeHtml(directShareUrl)}</div>
   <div class="box">${bodyText}</div>
-  ${voicesHtml}
   <div class="footer">${escapeHtml(dossier.disclaimer)}</div>
   <script>window.onload = function () { window.print(); };</script>
 </body>
@@ -267,67 +283,43 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
     printWin.document.close();
   };
 
+  const reminderClass =
+    signal.sla.reminderStatus === 'RESOLVIDO'
+      ? 'reminder-resolved'
+      : signal.sla.reminderStatus === 'HORA_DE_COBRAR_PROXIMO'
+        ? 'reminder-urgent'
+        : signal.sla.reminderStatus === 'AGUARDANDO_PRAZO'
+          ? 'reminder-waiting'
+          : 'reminder-none';
+
   return (
-    <div>
-      <div className="detail-header">
+    <div className="form-stack">
+      <div className="detail-header" style={{ marginBottom: 0 }}>
         <div>
           <button id="btn-back-to-board" type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
-            ← Voltar ao mural
+            ← Voltar à timeline
           </button>
-          <div className="badge-row" style={{ marginTop: '12px' }}>
-            <span className="signal-protocol">{signal.protocolCode}</span>
-            {signal.isSyntheticDemo && <span className="badge badge-demo">DADO SINTÉTICO (DEMO)</span>}
-            <span className={`badge badge-sphere-${signal.dePara.primarySphere.toLowerCase()}`}>
-              {signal.dePara.primarySphere === 'MUNICIPIO'
-                ? 'Prefeitura'
-                : signal.dePara.primarySphere === 'ESTADO'
-                  ? 'Estado'
-                  : 'Prefeitura + Estado'}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px', flexWrap: 'wrap' }}>
+            <span className="portal-avatar sm" style={{ background: signal.portal.accentColor }}>
+              {signal.portal.badgeInitials}
             </span>
-            {signal.status === 'RESOLVIDO' ? (
-              <span className="badge badge-resolved">Resolvido · Pequena Vitória</span>
-            ) : signal.sla.isOverdue ? (
-              <span className="badge badge-overdue">Prazo vencido há {signal.sla.overdueDays} dia(s)</span>
-            ) : (
-              <span className="badge badge-active">
-                {signal.sla.daysOpen}d aberto · prazo {signal.sla.slaDays}d
-              </span>
-            )}
+            <div>
+              <strong>{signal.portal.name}</strong>{' '}
+              <span className="helper-text">{signal.portal.handle}</span>
+              <div className="helper-text">
+                {signal.zone} · {signal.municipalityName}/{signal.uf} · Horário crítico: {SHIFT_LABELS[signal.shift]}
+              </div>
+            </div>
+            {signal.isSyntheticDemo && <span className="badge badge-demo">DEMO</span>}
           </div>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', margin: '8px 0 4px' }}>
-            {signal.dePara.categoryLabel}
+
+          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '23px', margin: '10px 0 4px', color: 'var(--bg-navy)' }}>
+            {signal.headline}
           </h1>
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            <strong>
-              {signal.municipalityName}/{signal.uf}
-            </strong>{' '}
-            · {signal.zone} · Horário crítico: <strong>{SHIFT_LABELS[signal.shift]}</strong>
-          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            id="btn-generate-dossier"
-            type="button"
-            className="btn btn-primary"
-            onClick={handleGenerateDossier}
-            disabled={loadingDossier}
-          >
-            {loadingDossier ? 'Preparando cobrança...' : 'Gerar Texto / Dossiê de Cobrança'}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobilização comunitária: link direto + WhatsApp */}
-      <section className="share-bar" aria-label="Mobilizar vizinhos e compartilhar cobrança">
-        <div>
-          <strong>Mobilize vizinhos e cobre junto</strong>
-          <p className="helper-text" style={{ margin: '2px 0 0', color: 'var(--text-secondary)' }}>
-            Envie no grupo do bairro ou da escola: quanto mais moradores confirmarem sem cadastro, maior o peso na
-            Ouvidoria, CONSEG e Ministério Público.
-          </p>
-        </div>
-        <div className="share-bar-actions">
           <a
             id="btn-share-whatsapp"
             href={whatsappShareUrl}
@@ -335,7 +327,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
             rel="noreferrer"
             className="btn btn-whatsapp btn-sm"
           >
-            Compartilhar no WhatsApp →
+            WhatsApp ↗
           </a>
           <button
             id="btn-copy-direct-link"
@@ -343,54 +335,52 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
             className="btn btn-secondary btn-sm"
             onClick={handleCopyShareLink}
           >
-            {copiedLink ? '✓ Link copiado!' : 'Copiar link direto'}
+            {copiedLink ? '✓ Link copiado!' : 'Copiar link'}
+          </button>
+          <button
+            id="btn-generate-dossier"
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleGenerateDossier}
+            disabled={loadingDossier}
+          >
+            {loadingDossier ? 'Preparando...' : 'Gerar texto pronto / PDF'}
           </button>
         </div>
-      </section>
-
-      {signal.isSyntheticDemo && signal.syntheticOriginNote && (
-        <div className="alert-box alert-warning">
-          <strong>Aviso de demonstração:</strong> {signal.syntheticOriginNote}
-        </div>
-      )}
+      </div>
 
       {similarHint && similarHint.length > 0 && (
-        <div className="alert-box alert-warning">
-          <strong>Pontos semelhantes já ativos nesta região:</strong> você também pode confirmar registros
-          existentes para concentrar força coletiva:
-          <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
-            {similarHint.map((sim) => (
-              <li key={sim.id}>
-                <button
-                  type="button"
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
-                    color: 'var(--brand-primary)',
-                    textDecoration: 'underline',
-                    cursor: 'pointer',
-                    fontWeight: 600
-                  }}
-                  onClick={() => onSelectOther(sim.id)}
-                >
-                  {sim.protocolCode}
-                </button>{' '}
-                — {sim.locationReference} ({sim.corroborationCount} confirmações)
-              </li>
-            ))}
-          </ul>
+        <div className="alert-box alert-warning" style={{ marginBottom: 0 }}>
+          <strong>Posts parecidos já abertos nesta região:</strong>{' '}
+          {similarHint.map((sim) => (
+            <button
+              key={sim.id}
+              type="button"
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'var(--brand-primary)',
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                fontWeight: 600,
+                marginRight: '10px'
+              }}
+              onClick={() => onSelectOther(sim.id)}
+            >
+              {sim.locationReference} ({sim.corroborationCount} conf.)
+            </button>
+          ))}
         </div>
       )}
 
       {actionMessage && (
-        <div className="alert-box alert-success" role="status">
+        <div className="alert-box alert-success" role="status" style={{ marginBottom: 0 }}>
           {actionMessage}
         </div>
       )}
 
       {errorMessage && (
-        <div className="alert-box alert-danger" role="alert">
+        <div className="alert-box alert-danger" role="alert" style={{ marginBottom: 0 }}>
           <strong>Erro: </strong>
           {errorMessage}
           {piiViolations.length > 0 && (
@@ -406,88 +396,173 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
       )}
 
       <div className="detail-grid">
-        {/* Left Column: Problem & Responsible Organ, Community Voices, Escalation Ladder, Evidence, Audit */}
+        {/* Left Column: Story + Honest Reminder Checklist + Community Voices */}
         <div className="form-stack">
           <section className="panel">
-            <h2 className="section-title">O problema e quem deve resolver</h2>
-            <p style={{ marginTop: 0 }}>
-              <strong>Onde fica:</strong> {signal.locationReference}
+            <p style={{ margin: '0 0 8px', fontSize: '14px' }}>
+              <strong>Local de referência:</strong> {signal.locationReference}
             </p>
-            <p style={{ color: 'var(--text-secondary)' }}>{signal.description}</p>
+            <p style={{ margin: '0 0 12px', color: 'var(--text-secondary)', fontSize: '14.5px', lineHeight: 1.6 }}>
+              {signal.description}
+            </p>
 
-            {signal.resolutionSummary && (
-              <div className="alert-box alert-success" style={{ marginBottom: '12px' }}>
-                <strong>Desfecho registrado (Pequena Vitória):</strong> {signal.resolutionSummary}
+            {signal.evidence?.type === 'IMAGEM_AMBIENTE' && signal.evidence.dataUrl && (
+              <div style={{ marginBottom: '12px' }}>
+                <img
+                  src={signal.evidence.dataUrl}
+                  alt={signal.evidence.caption}
+                  className="feed-photo"
+                  style={{ maxHeight: '340px' }}
+                />
+                <div className="helper-text" style={{ marginTop: '4px' }}>
+                  {signal.evidence.caption}{' '}
+                  {signal.evidence.exifStripped && '· EXIF/GPS removido automaticamente'}
+                </div>
               </div>
             )}
 
-            <dl className="kv-list" style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--bg-subtle)' }}>
-              <div className="kv-item">
-                <dt>Órgão responsável principal (quem cobrar agora)</dt>
-                <dd>
-                  <strong>{signal.dePara.primaryOrgan}</strong>
-                </dd>
-              </div>
-              {signal.dePara.secondaryOrgan && (
-                <div className="kv-item">
-                  <dt>Órgão de apoio complementar</dt>
-                  <dd>{signal.dePara.secondaryOrgan}</dd>
-                </div>
-              )}
-              <div className="kv-item">
-                <dt>Por que esse órgão é responsável</dt>
-                <dd>{signal.dePara.competencyExplanation}</dd>
-              </div>
-              <div className="kv-item">
-                <dt>Onde a cobrança costuma travar</dt>
-                <dd>{signal.dePara.bureaucracyGapNote}</dd>
-              </div>
-              <div className="kv-item">
-                <dt>Base legal para cobrar</dt>
-                <dd>{signal.dePara.legalBasis.join(' · ')}</dd>
-              </div>
-            </dl>
-
-            <details className="tech-details" style={{ marginTop: '14px' }}>
-              <summary>Ver classificação técnica padronizada (IBGE e De/Para)</summary>
-              <p className="helper-text" style={{ margin: '8px 0 0' }}>
-                Código IBGE: <span className="mono">{signal.ibgeCode}</span> · Taxonomia:{' '}
-                <span className="mono">{signal.dePara.technicalTaxonomyCode}</span> —{' '}
-                {signal.dePara.technicalTaxonomyLabel}
+            {signal.evidence?.type === 'LINK_PUBLICO' && signal.evidence.publicUrl && (
+              <p style={{ margin: '0 0 12px', fontSize: '13.5px' }}>
+                Referência pública:{' '}
+                <a href={signal.evidence.publicUrl} target="_blank" rel="noreferrer">
+                  {signal.evidence.caption} →
+                </a>
               </p>
-            </details>
-          </section>
+            )}
 
-          {/* US-02: Vozes da Comunidade visíveis na tela */}
-          <section className="panel" aria-labelledby="voices-heading">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
-              <h2 id="voices-heading" className="section-title" style={{ margin: 0 }}>
-                Vozes da comunidade neste local ({signal.corroborationCount})
-              </h2>
-              <span className="badge badge-official">
-                {signal.corroborations.length} relato(s) complementar(es)
+            {signal.resolutionSummary && (
+              <div className="alert-box alert-success" style={{ marginBottom: '12px' }}>
+                <strong>Conquista registrada:</strong> {signal.resolutionSummary}
+              </div>
+            )}
+
+            <div className={`reminder-strip ${reminderClass}`}>
+              <span>
+                <strong>Situação real:</strong> {signal.sla.reminderHeadline}
               </span>
             </div>
-            <p className="panel-sub" style={{ marginBottom: '12px' }}>
-              Relatos anônimos de moradores que também passam por este trecho — tudo aparece também no dossiê de
-              cobrança.
+
+            {signal.protocolTracking.confirmedStage > 0 && signal.protocolTracking.lastConfirmedNote && (
+              <p className="helper-text" style={{ margin: '8px 0 0' }}>
+                Último protocolo confirmado ({signal.protocolTracking.lastConfirmedChannel}): “
+                {signal.protocolTracking.lastConfirmedNote}”
+              </p>
+            )}
+          </section>
+
+          {/* Honest Protocol Reminder Checklist */}
+          <section className="panel" aria-labelledby="reminder-heading">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+              <h2 id="reminder-heading" className="section-title" style={{ margin: 0 }}>
+                Lembrete Real de Cobrança
+              </h2>
+              <span className={`badge badge-sphere-${signal.dePara.primarySphere.toLowerCase()}`}>
+                Responsável: {signal.dePara.primaryOrgan}
+              </span>
+            </div>
+
+            <p className="helper-text" style={{ margin: '0 0 14px', color: 'var(--text-secondary)' }}>
+              {signal.sla.honestyNotice}
             </p>
+
+            <div className="ladder">
+              {signal.sla.escalationLadder.map((step) => {
+                const canConfirmThisStep =
+                  signal.status !== 'RESOLVIDO' &&
+                  step.level === signal.protocolTracking.confirmedStage + 1;
+
+                return (
+                  <div key={step.level} className={`ladder-step status-${step.status}`}>
+                    <div className="ladder-step-head">
+                      <span className="ladder-step-title">
+                        {step.status === 'CONCLUIDO' ? '✓ ' : `${step.level}. `}
+                        {step.organ}
+                      </span>
+                      <span className="badge badge-demo">{STEP_STATUS_LABEL[step.status]}</span>
+                    </div>
+                    <p>{step.actionGuidance}</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '12.5px' }}>
+                      <a href={step.url} target="_blank" rel="noreferrer">
+                        Abrir canal oficial →
+                      </a>
+
+                      {canConfirmThisStep && (
+                        <button
+                          id={`btn-open-checkin-${step.level}`}
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setCheckinStage(step.level);
+                            setCheckinChannel(step.organ);
+                            setCheckinNote('');
+                          }}
+                        >
+                          Já protocolamos aqui ✓
+                        </button>
+                      )}
+                    </div>
+
+                    {checkinStage === step.level && (
+                      <form className="checkin-inline-form" onSubmit={handleProtocolCheckinSubmit}>
+                        <div className="field-group">
+                          <label htmlFor="checkin-note">Onde e como foi protocolado? (sem dados pessoais)</label>
+                          <input
+                            id="checkin-note"
+                            type="text"
+                            className="input"
+                            placeholder="Ex.: Abrimos pedido hoje no portal 156 / Ouvidoria sem nº pessoal."
+                            value={checkinNote}
+                            onChange={(e) => setCheckinNote(e.target.value)}
+                            minLength={5}
+                            maxLength={300}
+                            required
+                          />
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <button
+                            id="btn-submit-checkin"
+                            type="submit"
+                            className="btn btn-primary btn-sm"
+                            disabled={savingCheckin}
+                          >
+                            {savingCheckin ? 'Salvando...' : 'Confirmar protocolo real'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setCheckinStage(null)}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Community Voices */}
+          <section className="panel" aria-labelledby="voices-heading">
+            <h2 id="voices-heading" className="section-title">
+              Vozes de seguidores e moradores ({signal.corroborationCount})
+            </h2>
 
             {signal.corroborations.length === 0 ? (
               <p className="helper-text" style={{ margin: 0 }}>
-                Ainda não há relatos complementares escritos além da publicação inicial. Use o formulário{' '}
-                <strong>“Confirmar: também passo por isso”</strong> ao lado para registrar o seu!
+                Nenhum comentário adicional ainda. Deixe o seu relato curto ao lado!
               </p>
             ) : (
               <ul className="voices-list">
                 {signal.corroborations.map((voice) => (
                   <li key={voice.id} className="voice-item">
                     <div className="voice-item-head">
-                      <span className="badge badge-active">Turno: {SHIFT_LABELS[voice.shiftObserved]}</span>
+                      <span className="badge badge-active">{SHIFT_LABELS[voice.shiftObserved]}</span>
                       {voice.isSyntheticDemo ? (
                         <span className="badge badge-demo">DEMO</span>
                       ) : (
-                        <span className="badge badge-resolved">Morador anônimo</span>
+                        <span className="badge badge-resolved">Seguidor anônimo</span>
                       )}
                       <span className="voice-item-date">
                         {new Date(voice.createdAt).toLocaleString('pt-BR')}
@@ -496,118 +571,187 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                     <p className="voice-item-note">
                       {voice.contextNote
                         ? `“${voice.contextNote}”`
-                        : 'Confirmou anonimamente que o problema continua acontecendo neste local.'}
+                        : 'Confirmou anonimamente que a situação continua no local.'}
                     </p>
                   </li>
                 ))}
               </ul>
             )}
           </section>
+        </div>
 
-          <section className="panel">
-            <h2 className="section-title">Quem e quando cobrar (passo a passo)</h2>
-            <p className="panel-sub" style={{ marginBottom: '14px' }}>
-              Se o primeiro órgão não resolver em {signal.sla.slaDays} dias, a escada abaixo mostra exatamente para
-              qual canal oficial você pode levar a cobrança:
-            </p>
-
-            <div className="ladder">
-              {signal.sla.escalationLadder.map((step) => (
-                <div key={step.level} className={`ladder-step status-${step.status}`}>
-                  <div className="ladder-step-head">
-                    <span className="ladder-step-title">
-                      Passo {step.level} — {step.organ}
-                    </span>
-                    <span className="badge badge-demo">
-                      {step.triggerAfterDays === 0 ? 'Dia 0' : `Após ${step.triggerAfterDays}d`} ·{' '}
-                      {STEP_STATUS_LABEL[step.status]}
-                    </span>
-                  </div>
-                  <p>{step.actionGuidance}</p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: '12.5px' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>{step.legalBasis}</span>
-                    <a href={step.url} target="_blank" rel="noreferrer">
-                      Acessar canal oficial →
-                    </a>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {signal.evidence && (
+        {/* Right Column: Actionable confirmation + Resolvido + Collapsible Technical Details */}
+        <div className="form-stack">
+          {signal.status !== 'RESOLVIDO' && (
             <section className="panel">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <h2 className="section-title" style={{ margin: 0 }}>
-                  Prova Concreta Anexada (Sem Dados Pessoais)
-                </h2>
-                <button
-                  id="btn-verify-evidence"
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleVerifyEvidence}
-                  disabled={verifying}
-                >
-                  {verifying ? 'Verificando...' : 'Verificar integridade da prova'}
-                </button>
-              </div>
-
-              <p style={{ margin: '10px 0', fontSize: '14px' }}>{signal.evidence.caption}</p>
-
-              {signal.evidence.type === 'IMAGEM_AMBIENTE' && signal.evidence.dataUrl && (
-                <img
-                  src={signal.evidence.dataUrl}
-                  alt={signal.evidence.caption}
-                  className="evidence-preview-img"
-                  style={{ marginBottom: '10px' }}
-                />
-              )}
-
-              {signal.evidence.type === 'LINK_PUBLICO' && signal.evidence.publicUrl && (
-                <p>
-                  <a href={signal.evidence.publicUrl} target="_blank" rel="noreferrer">
-                    {signal.evidence.publicUrl} →
-                  </a>
-                </p>
-              )}
-
-              <div className="badge-row" style={{ marginBottom: '8px' }}>
-                {signal.evidence.exifStripped && (
-                  <span className="badge badge-resolved">Dados ocultos de câmera/GPS removidos</span>
-                )}
-                {signal.evidence.removedMetadataTags.map((tag) => (
-                  <span key={tag} className="badge badge-demo">
-                    Removido: {tag}
-                  </span>
-                ))}
-              </div>
-
-              <details className="tech-details">
-                <summary>Ver selo criptográfico de integridade (SHA-256)</summary>
-                <p className="mono" style={{ wordBreak: 'break-all', margin: '8px 0 0', color: 'var(--text-secondary)' }}>
-                  SHA-256: {signal.evidence.sha256}
-                </p>
-              </details>
-
-              {verifyResult?.integrity && (
-                <div
-                  className={`alert-box ${verifyResult.integrity.valid ? 'alert-success' : 'alert-danger'}`}
-                  style={{ marginTop: '10px', marginBottom: 0 }}
-                >
-                  {verifyResult.integrity.valid
-                    ? 'Integridade confirmada: o arquivo não sofreu nenhuma alteração desde o envio.'
-                    : 'Alerta: divergência detectada na integridade do arquivo.'}
+              <h2 className="section-title">Também vi / passo por isso</h2>
+              {alreadyConfirmed ? (
+                <div className="alert-box alert-success" style={{ marginBottom: 0 }}>
+                  ✓ Você já confirmou este ponto neste navegador ({signal.corroborationCount} confirmações).
+                  Compartilhe no WhatsApp para somar vizinhos!
                 </div>
+              ) : (
+                <form className="form-stack" onSubmit={handleCorroborate}>
+                  <div className="field-group">
+                    <label htmlFor="cor-shift">Horário em que você viu</label>
+                    <select
+                      id="cor-shift"
+                      className="select"
+                      value={shiftObserved}
+                      onChange={(e) => setShiftObserved(e.target.value as TimeShift)}
+                    >
+                      <option value="NOITE">Noite</option>
+                      <option value="MADRUGADA">Madrugada</option>
+                      <option value="MANHA">Manhã</option>
+                      <option value="TARDE">Tarde</option>
+                      <option value="RECORRENTE">Recorrente</option>
+                    </select>
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="cor-note">Comentário curto (opcional, sem dados pessoais)</label>
+                    <input
+                      id="cor-note"
+                      type="text"
+                      className="input"
+                      placeholder="Ex.: Passei ontem às 20h e continua igual."
+                      value={contextNote}
+                      onChange={(e) => setContextNote(e.target.value)}
+                      maxLength={300}
+                    />
+                  </div>
+
+                  <button id="btn-corroborate-submit" type="submit" className="btn btn-primary" disabled={corroborating}>
+                    {corroborating ? 'Confirmando...' : `👍 Confirmar (${signal.corroborationCount})`}
+                  </button>
+                </form>
               )}
             </section>
           )}
 
-          <section className="panel">
-            <details className="tech-details" open={signal.auditLog.length <= 4}>
-              <summary style={{ fontFamily: 'var(--font-display)', fontSize: '15px', fontWeight: 700, color: 'var(--bg-navy)' }}>
-                Histórico de movimentações e auditoria ({signal.auditLog.length} registros)
+          {signal.status !== 'RESOLVIDO' && (
+            <section className="panel">
+              <h2 className="section-title">O problema foi resolvido?</h2>
+              <p className="helper-text" style={{ margin: '0 0 10px' }}>
+                Se o órgão consertou ou respondeu, atualize para virar <strong>Conquista do Bairro</strong> na timeline:
+              </p>
+              <form className="form-stack" onSubmit={handleUpdateStatus}>
+                <div className="field-group">
+                  <select
+                    id="status-select"
+                    className="select"
+                    value={newStatus}
+                    onChange={(e) => setNewStatus(e.target.value as SignalStatus)}
+                  >
+                    <option value="RESOLVIDO">✅ Resolvido (Conquista do Bairro)</option>
+                    <option value="ACAO_REGISTRADA">🛠️ Equipe acionada / retorno do órgão</option>
+                  </select>
+                </div>
+                <div className="field-group">
+                  <input
+                    id="status-note"
+                    type="text"
+                    className="input"
+                    placeholder="Conte rapidamente o que foi feito..."
+                    value={publicNote}
+                    onChange={(e) => setPublicNote(e.target.value)}
+                    minLength={8}
+                    maxLength={400}
+                    required
+                  />
+                </div>
+                <button id="btn-update-status" type="submit" className="btn btn-success btn-sm" disabled={updatingStatus}>
+                  {updatingStatus ? 'Salvando...' : 'Registrar novidade'}
+                </button>
+              </form>
+            </section>
+          )}
+
+          {/* Clean Collapsible Technical Details (accessible for judges/CONSEGs without boring citizens!) */}
+          <section className="panel form-stack" style={{ gap: '10px' }}>
+            <h2 className="section-title" style={{ margin: 0 }}>
+              Mais informações (opcional)
+            </h2>
+
+            <details className="tech-details">
+              <summary>Por que esse órgão é responsável? (base legal e De/Para)</summary>
+              <div style={{ marginTop: '8px', fontSize: '13px', color: 'var(--text-secondary)' }}>
+                <p style={{ margin: '0 0 6px' }}>{signal.dePara.competencyExplanation}</p>
+                <p style={{ margin: '0 0 6px' }}>
+                  <strong>Base legal:</strong> {signal.dePara.legalBasis.join(' · ')}
+                </p>
+                <p style={{ margin: 0 }}>
+                  <strong>Código:</strong> <span className="mono">{signal.dePara.technicalTaxonomyCode}</span> · IBGE{' '}
+                  <span className="mono">{signal.ibgeCode}</span> · Protocolo{' '}
+                  <span className="mono">{signal.protocolCode}</span>
+                </p>
+              </div>
+            </details>
+
+            <details className="tech-details">
+              <summary>
+                Força da cobrança ({signal.reliability.score}/100) e dados oficiais ({signal.officialContext.length})
               </summary>
-              <ul className="audit-list" style={{ marginTop: '12px' }}>
+              <div style={{ marginTop: '8px' }}>
+                <div className="score-bar-track" aria-hidden="true">
+                  <div className="score-bar-fill" style={{ width: `${signal.reliability.score}%` }} />
+                </div>
+                <ul className="factor-list" style={{ marginBottom: '10px' }}>
+                  {signal.reliability.factors.map((f) => (
+                    <li key={f.code} className={`factor-item ${f.applied ? 'applied' : ''}`}>
+                      <span>
+                        {f.applied ? '✓ ' : '○ '}
+                        {f.label}
+                      </span>
+                      <strong>{f.applied ? `+${f.points}` : `0/${f.points}`}</strong>
+                    </li>
+                  ))}
+                </ul>
+                {signal.officialContext.map((ind) => (
+                  <div key={ind.id} style={{ fontSize: '12.5px', padding: '6px 0', borderTop: '1px solid var(--border-subtle)' }}>
+                    <strong>{ind.indicatorName}</strong> ({ind.referenceYear}):{' '}
+                    <span style={{ color: 'var(--brand-primary)', fontWeight: 700 }}>
+                      {ind.value.toLocaleString('pt-BR')} {ind.unit}
+                    </span>{' '}
+                    —{' '}
+                    <a href={ind.sourceUrl} target="_blank" rel="noreferrer">
+                      {ind.sourceTitle}
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </details>
+
+            {signal.evidence && (
+              <details className="tech-details">
+                <summary>Integridade da prova (SHA-256 e privacidade)</summary>
+                <div style={{ marginTop: '8px' }}>
+                  <p className="mono" style={{ wordBreak: 'break-all', fontSize: '11.5px', margin: '0 0 8px' }}>
+                    SHA-256: {signal.evidence.sha256}
+                  </p>
+                  <button
+                    id="btn-verify-evidence"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleVerifyEvidence}
+                    disabled={verifying}
+                  >
+                    {verifying ? 'Verificando...' : 'Verificar integridade agora'}
+                  </button>
+                  {verifyResult?.integrity && (
+                    <p className="helper-text" style={{ marginTop: '6px', color: verifyResult.integrity.valid ? '#065f46' : '#991b1b' }}>
+                      {verifyResult.integrity.valid
+                        ? '✓ Integridade confirmada (sem alterações desde o envio).'
+                        : '⚠ Divergência detectada no arquivo.'}
+                    </p>
+                  )}
+                </div>
+              </details>
+            )}
+
+            <details className="tech-details">
+              <summary>Histórico de auditoria ({signal.auditLog.length} registros)</summary>
+              <ul className="audit-list" style={{ marginTop: '10px' }}>
                 {signal.auditLog.map((entry) => (
                   <li key={entry.id}>
                     <div className="audit-item-time">
@@ -620,166 +764,6 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
             </details>
           </section>
         </div>
-
-        {/* Right Column: Corroboration FIRST (actionable!), Reliability, Official Context, Status Update */}
-        <div className="form-stack">
-          {signal.status !== 'RESOLVIDO' && (
-            <section className="panel">
-              <h2 className="section-title">Confirmar: também passo por isso</h2>
-              <p className="panel-sub" style={{ marginBottom: '12px' }}>
-                Você também convive com esse problema? Confirme anonimamente para somar sua voz às{' '}
-                <strong>{signal.corroborationCount} confirmação(ões)</strong> atuais:
-              </p>
-
-              <form className="form-stack" onSubmit={handleCorroborate}>
-                <div className="field-group">
-                  <label htmlFor="cor-shift">Horário em que você presenciou</label>
-                  <select
-                    id="cor-shift"
-                    className="select"
-                    value={shiftObserved}
-                    onChange={(e) => setShiftObserved(e.target.value as TimeShift)}
-                  >
-                    <option value="NOITE">Noite</option>
-                    <option value="MADRUGADA">Madrugada</option>
-                    <option value="MANHA">Manhã</option>
-                    <option value="TARDE">Tarde</option>
-                    <option value="RECORRENTE">O dia todo / recorrente</option>
-                  </select>
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="cor-note">Deixe um relato curto (opcional, sem dados pessoais)</label>
-                  <input
-                    id="cor-note"
-                    type="text"
-                    className="input"
-                    placeholder="Ex.: Passei ontem às 21h voltando do trabalho e continua tudo apagado."
-                    value={contextNote}
-                    onChange={(e) => setContextNote(e.target.value)}
-                    maxLength={300}
-                  />
-                </div>
-
-                <button id="btn-corroborate-submit" type="submit" className="btn btn-primary" disabled={corroborating}>
-                  {corroborating ? 'Somando sua voz...' : 'Confirmar: também passo por isso'}
-                </button>
-              </form>
-            </section>
-          )}
-
-          <section className="panel">
-            <h2 className="section-title">Força e Confiabilidade da Cobrança</h2>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <strong>{signal.reliability.levelLabel}</strong>
-              <span className="mono">
-                {signal.reliability.score} / {signal.reliability.maxScore} pts
-              </span>
-            </div>
-            <div className="score-bar-track" aria-hidden="true">
-              <div className="score-bar-fill" style={{ width: `${signal.reliability.score}%` }} />
-            </div>
-
-            <ul className="factor-list">
-              {signal.reliability.factors.map((f) => (
-                <li key={f.code} className={`factor-item ${f.applied ? 'applied' : ''}`}>
-                  <span>
-                    {f.applied ? '✓ ' : '○ '}
-                    {f.label}
-                  </span>
-                  <strong>{f.applied ? `+${f.points}` : `0/${f.points}`}</strong>
-                </li>
-              ))}
-            </ul>
-
-            <p className="helper-text" style={{ marginTop: '10px', marginBottom: 0 }}>
-              {signal.reliability.methodologicalWarning}
-            </p>
-          </section>
-
-          <section className="panel">
-            <h2 className="section-title">Dados Públicos Oficiais da Região</h2>
-            <p className="panel-sub" style={{ marginBottom: '12px' }}>
-              Números oficiais públicos que ajudam a embasar sua cobrança junto aos órgãos:
-            </p>
-            {signal.officialContext.length === 0 ? (
-              <p className="helper-text">Sem indicador oficial vinculado diretamente a este recorte.</p>
-            ) : (
-              <div className="form-stack">
-                {signal.officialContext.map((ind) => (
-                  <div
-                    key={ind.id}
-                    style={{
-                      padding: '10px 12px',
-                      background: 'var(--bg-canvas)',
-                      borderRadius: 'var(--radius-sm)',
-                      border: '1px solid var(--border-subtle)'
-                    }}
-                  >
-                    <div className="badge-row" style={{ marginBottom: '4px' }}>
-                      <span className="badge badge-official">DADO OFICIAL · {ind.scope}</span>
-                      <span className="helper-text">{ind.referenceYear}</span>
-                    </div>
-                    <strong style={{ display: 'block', fontSize: '14px' }}>{ind.indicatorName}</strong>
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--brand-primary)', margin: '2px 0' }}>
-                      {ind.value.toLocaleString('pt-BR')} {ind.unit}
-                    </div>
-                    <p className="helper-text" style={{ margin: '4px 0' }}>
-                      {ind.methodologicalNote}
-                    </p>
-                    <a href={ind.sourceUrl} target="_blank" rel="noreferrer" style={{ fontSize: '12px' }}>
-                      Fonte: {ind.sourceTitle} →
-                    </a>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {signal.status !== 'RESOLVIDO' && (
-            <section className="panel">
-              <h2 className="section-title">Registrar Retorno ou Pequena Vitória</h2>
-              <p className="panel-sub" style={{ marginBottom: '12px' }}>
-                O órgão respondeu ou o problema foi resolvido no bairro? Atualize a linha do tempo para registrar no
-                Placar de Pequenas Vitórias:
-              </p>
-
-              <form className="form-stack" onSubmit={handleUpdateStatus}>
-                <div className="field-group">
-                  <label htmlFor="status-select">Situação atual</label>
-                  <select
-                    id="status-select"
-                    className="select"
-                    value={newStatus}
-                    onChange={(e) => setNewStatus(e.target.value as SignalStatus)}
-                  >
-                    <option value="ACAO_REGISTRADA">Órgão registrou protocolo / equipe acionada</option>
-                    <option value="RESOLVIDO">Resolvido! (somar no Placar de Pequenas Vitórias)</option>
-                  </select>
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="status-note">O que foi feito?</label>
-                  <input
-                    id="status-note"
-                    type="text"
-                    className="input"
-                    placeholder="Ex.: Luminárias trocadas pela Prefeitura após cobrança na Ouvidoria."
-                    value={publicNote}
-                    onChange={(e) => setPublicNote(e.target.value)}
-                    minLength={8}
-                    maxLength={400}
-                    required
-                  />
-                </div>
-
-                <button id="btn-update-status" type="submit" className="btn btn-success" disabled={updatingStatus}>
-                  {updatingStatus ? 'Salvando...' : 'Salvar atualização'}
-                </button>
-              </form>
-            </section>
-          )}
-        </div>
       </div>
 
       {dossier && (
@@ -788,10 +772,10 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
             <div className="modal-header">
               <div>
                 <h2 id="dossier-modal-title" style={{ margin: 0, fontSize: '18px', fontFamily: 'var(--font-display)' }}>
-                  Texto e Dossiê de Cobrança — {dossier.protocolCode}
+                  Texto Pronto e Dossiê — {dossier.protocolCode}
                 </h2>
                 <span className="helper-text">
-                  Pronto para colar no 156, Ouvidoria, e-mail ou levar ao {dossier.slaAndNextStep.recommendedNextOrgan}
+                  Copie para colar no 156, Ouvidoria, e-mail ou salve em PDF
                 </span>
               </div>
               <button
@@ -804,7 +788,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
               </button>
             </div>
 
-            <div className="modal-tabs" role="tablist" aria-label="Formato do documento de cobrança">
+            <div className="modal-tabs" role="tablist" aria-label="Formato do documento">
               <button
                 id="tab-dossier-plain"
                 type="button"
@@ -823,7 +807,7 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                 className={`modal-tab-btn ${dossierTab === 'markdown' ? 'active' : ''}`}
                 onClick={() => setDossierTab('markdown')}
               >
-                Versão Técnica Completa (Markdown)
+                Versão Técnica (Markdown)
               </button>
             </div>
 
@@ -843,10 +827,10 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                 Abrir canal oficial →
               </a>
               <button id="btn-copy-dossier" type="button" className="btn btn-secondary btn-sm" onClick={handleCopyDossier}>
-                {copiedDossier ? '✓ Copiado!' : dossierTab === 'plain' ? 'Copiar texto pronto' : 'Copiar Markdown'}
+                {copiedDossier ? '✓ Copiado!' : 'Copiar texto'}
               </button>
               <button id="btn-print-pdf" type="button" className="btn btn-primary btn-sm" onClick={handlePrintPdf}>
-                Imprimir / Salvar em PDF
+                Imprimir / PDF
               </button>
               <button id="btn-download-dossier" type="button" className="btn btn-secondary btn-sm" onClick={handleDownloadDossier}>
                 Baixar .md

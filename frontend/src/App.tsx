@@ -1,34 +1,47 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CategoryCatalogItem,
+  CommunityPortal,
   DashboardSummary,
   EnrichedSignal,
-  GovernmentSphere,
   MunicipalityCatalogItem,
   OfficialIndicator,
-  ReliabilityLevel,
-  SignalCategory,
-  SignalStatus
+  PostType,
+  SignalSortMode
 } from './types/api';
 import { api, ApiClientError } from './services/api';
 import { SignalBoard } from './components/SignalBoard';
 import { RegisterSignalForm } from './components/RegisterSignalForm';
 import { SignalDetailView } from './components/SignalDetailView';
 import { OfficialDataGuide } from './components/OfficialDataGuide';
+import { PortalsDirectory } from './components/PortalsDirectory';
+import { EmergencyModal } from './components/EmergencyModal';
 
-type ActiveTab = 'board' | 'register' | 'official' | 'detail';
+type ActiveTab = 'board' | 'portals' | 'register' | 'official' | 'detail';
+
+const CONFIRMED_STORAGE_KEY = 'avp_confirmed_signals_v1';
 
 const EMPTY_FILTERS = {
+  portalId: '',
+  postType: '' as PostType | '',
   ibgeCode: '',
-  category: '' as SignalCategory | '',
-  sphere: '' as GovernmentSphere | '',
-  status: '' as SignalStatus | '',
-  reliabilityLevel: '' as ReliabilityLevel | '',
-  search: ''
+  search: '',
+  sort: 'recentes' as SignalSortMode
 };
+
+function loadConfirmedMap(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(CONFIRMED_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('board');
+  const [portals, setPortals] = useState<CommunityPortal[]>([]);
   const [municipalities, setMunicipalities] = useState<MunicipalityCatalogItem[]>([]);
   const [categories, setCategories] = useState<CategoryCatalogItem[]>([]);
   const [indicators, setIndicators] = useState<OfficialIndicator[]>([]);
@@ -43,22 +56,42 @@ export const App: React.FC = () => {
   const [loadingBoard, setLoadingBoard] = useState(true);
 
   const [selectedSignal, setSelectedSignal] = useState<EnrichedSignal | null>(null);
+  const [registerPortalId, setRegisterPortalId] = useState<string | undefined>(undefined);
   const [similarHint, setSimilarHint] = useState<
     Array<{ id: string; protocolCode: string; locationReference: string; corroborationCount: number }>
   >([]);
 
+  const [confirmedIds, setConfirmedIds] = useState<Record<string, boolean>>(() => loadConfirmedMap());
+  const [showEmergency, setShowEmergency] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  const markConfirmed = useCallback((id: string) => {
+    setConfirmedIds((prev) => {
+      const next = { ...prev, [id]: true };
+      try {
+        window.localStorage.setItem(CONFIRMED_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
 
   const loadCatalogs = useCallback(async () => {
     try {
-      const [munRes, catRes] = await Promise.all([api.getMunicipalities(), api.getCategories()]);
+      const [portalRes, munRes, catRes] = await Promise.all([
+        api.getPortals(),
+        api.getMunicipalities(),
+        api.getCategories()
+      ]);
+      setPortals(portalRes.items);
       setMunicipalities(munRes.items);
       setCategories(catRes.items);
     } catch (err) {
       setGlobalError(
         err instanceof ApiClientError
           ? err.message
-          : 'Não foi possível carregar os catálogos públicos. Tente novamente.'
+          : 'Não foi possível carregar os canais e cidades. Tente novamente.'
       );
     }
   }, []);
@@ -76,7 +109,7 @@ export const App: React.FC = () => {
       setGlobalError(
         err instanceof ApiClientError
           ? err.message
-          : 'Falha ao consultar o mural público. Erro de conexão não equivale a ausência de registros.'
+          : 'Falha ao carregar a timeline. Tente novamente.'
       );
     } finally {
       setLoadingBoard(false);
@@ -90,7 +123,7 @@ export const App: React.FC = () => {
       setIndicatorNote(res.methodologicalNote);
     } catch (err) {
       setGlobalError(
-        err instanceof ApiClientError ? err.message : 'Falha ao carregar indicadores públicos oficiais.'
+        err instanceof ApiClientError ? err.message : 'Falha ao carregar indicadores oficiais.'
       );
     }
   }, []);
@@ -117,19 +150,22 @@ export const App: React.FC = () => {
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
 
-  const handleOpenSignal = useCallback(async (id: string) => {
-    setGlobalError(null);
-    setSimilarHint([]);
-    try {
-      const detail = await api.getSignal(id);
-      setSelectedSignal(detail);
-      setActiveTab('detail');
-      updateUrlPointParam(detail.id);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      setGlobalError(err instanceof ApiClientError ? err.message : 'Não foi possível abrir o detalhe do ponto.');
-    }
-  }, [updateUrlPointParam]);
+  const handleOpenSignal = useCallback(
+    async (id: string) => {
+      setGlobalError(null);
+      setSimilarHint([]);
+      try {
+        const detail = await api.getSignal(id);
+        setSelectedSignal(detail);
+        setActiveTab('detail');
+        updateUrlPointParam(detail.id);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        setGlobalError(err instanceof ApiClientError ? err.message : 'Não foi possível abrir a publicação.');
+      }
+    },
+    [updateUrlPointParam]
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -143,6 +179,27 @@ export const App: React.FC = () => {
     setActiveTab(tab);
     if (tab !== 'detail') {
       updateUrlPointParam(null);
+    }
+  };
+
+  const handleGoRegister = (portalId?: string) => {
+    setRegisterPortalId(portalId);
+    handleGoTab('register');
+  };
+
+  const handleQuickConfirm = async (signal: EnrichedSignal) => {
+    if (confirmedIds[signal.id]) return;
+    try {
+      const updated = await api.corroborateSignal(signal.id, {
+        shiftObserved: signal.shift
+      });
+      markConfirmed(signal.id);
+      setSignals((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      if (selectedSignal?.id === updated.id) {
+        setSelectedSignal(updated);
+      }
+    } catch (err) {
+      setGlobalError(err instanceof ApiClientError ? err.message : 'Não foi possível confirmar agora.');
     }
   };
 
@@ -160,22 +217,11 @@ export const App: React.FC = () => {
 
   const handleSignalUpdated = (updated: EnrichedSignal) => {
     setSelectedSignal(updated);
-    void loadSignals();
+    setSignals((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
   };
 
   return (
     <div>
-      <div className="compliance-bar" role="region" aria-label="Aviso institucional e canais de emergência">
-        <div className="compliance-bar-inner">
-          <span>
-            Projeto cívico demonstrativo — Hackathon de Natal Papo de Dev RJ 2026 · Sem coleta de dados pessoais
-          </span>
-          <span className="compliance-emergency">
-            Não substitui canais oficiais: 190 Polícia · 180 Mulher · 181 Disque-Denúncia
-          </span>
-        </div>
-      </div>
-
       <header className="app-header">
         <div className="app-header-inner">
           <div
@@ -200,7 +246,7 @@ export const App: React.FC = () => {
             </div>
             <div>
               <div className="brand-title">A Voz do Povo</div>
-              <p className="brand-subtitle">Relato anônimo do bairro, quem é responsável e cobrança pública</p>
+              <p className="brand-subtitle">Central de portais de bairro, alertas anônimos e cobrança real</p>
             </div>
           </div>
 
@@ -211,7 +257,15 @@ export const App: React.FC = () => {
               className={`nav-btn ${activeTab === 'board' || activeTab === 'detail' ? 'active' : ''}`}
               onClick={() => handleGoTab('board')}
             >
-              Mural e Cobrança
+              Timeline
+            </button>
+            <button
+              id="nav-portals"
+              type="button"
+              className={`nav-btn ${activeTab === 'portals' ? 'active' : ''}`}
+              onClick={() => handleGoTab('portals')}
+            >
+              Portais ({portals.length})
             </button>
             <button
               id="nav-official"
@@ -219,15 +273,23 @@ export const App: React.FC = () => {
               className={`nav-btn ${activeTab === 'official' ? 'active' : ''}`}
               onClick={() => handleGoTab('official')}
             >
-              Dados Oficiais e Burocracia
+              Dados Oficiais
+            </button>
+            <button
+              id="nav-emergency"
+              type="button"
+              className="nav-btn nav-emergency-btn"
+              onClick={() => setShowEmergency(true)}
+            >
+              🚨 Emergência
             </button>
             <button
               id="nav-register"
               type="button"
               className={`nav-btn cta ${activeTab === 'register' ? 'active' : ''}`}
-              onClick={() => handleGoTab('register')}
+              onClick={() => handleGoRegister(filters.portalId || undefined)}
             >
-              + Relatar Problema
+              + Publicar
             </button>
           </nav>
         </div>
@@ -237,7 +299,7 @@ export const App: React.FC = () => {
         {globalError && (
           <div className="alert-box alert-danger" role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <span>
-              <strong>Falha de consulta:</strong> {globalError}
+              <strong>Atenção:</strong> {globalError}
             </span>
             <button
               id="btn-retry-global"
@@ -260,19 +322,36 @@ export const App: React.FC = () => {
             emptyStateMessage={emptyStateMessage}
             dataNotice={dataNotice}
             loading={loadingBoard}
+            portals={portals}
             municipalities={municipalities}
-            categories={categories}
             filters={filters}
+            confirmedIds={confirmedIds}
             onChangeFilter={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
             onClearFilters={() => setFilters(EMPTY_FILTERS)}
             onSelectSignal={handleOpenSignal}
-            onGoRegister={() => handleGoTab('register')}
-            onGoOfficialData={() => handleGoTab('official')}
+            onQuickConfirm={handleQuickConfirm}
+            onGoRegister={handleGoRegister}
+            onOpenEmergency={() => setShowEmergency(true)}
+            onGoPortals={() => handleGoTab('portals')}
+          />
+        )}
+
+        {activeTab === 'portals' && (
+          <PortalsDirectory
+            portals={portals}
+            signals={signals}
+            onOpenPortalTimeline={(portalId) => {
+              setFilters((prev) => ({ ...prev, portalId }));
+              handleGoTab('board');
+            }}
+            onPublishToPortal={(portalId) => handleGoRegister(portalId)}
           />
         )}
 
         {activeTab === 'register' && (
           <RegisterSignalForm
+            portals={portals}
+            initialPortalId={registerPortalId}
             municipalities={municipalities}
             categories={categories}
             onCreated={handleSignalCreated}
@@ -285,6 +364,8 @@ export const App: React.FC = () => {
           <SignalDetailView
             signal={selectedSignal}
             similarHint={similarHint}
+            alreadyConfirmed={Boolean(confirmedIds[selectedSignal.id])}
+            onMarkConfirmed={markConfirmed}
             onUpdated={handleSignalUpdated}
             onBack={() => handleGoTab('board')}
             onSelectOther={handleOpenSignal}
@@ -306,12 +387,14 @@ export const App: React.FC = () => {
       <footer className="app-footer">
         <div className="app-footer-inner">
           <span>
-            <strong>A Voz do Povo</strong> — Padrão nacional por código IBGE · Piloto São Paulo · Transparência e
-            prevenção situacional sem dados pessoais.
+            <strong>A Voz do Povo</strong> — Projeto demonstrativo (Hackathon de Natal Papo de Dev RJ 2026) · Sem
+            coleta de dados pessoais.
           </span>
-          <span>Em emergências reais, ligue 190 (PM), 192 (SAMU), 193 (Bombeiros), 180 ou 181.</span>
+          <span>Não substitui canais oficiais: 190 (PM) · 180 (Mulher) · 181 (Disque-Denúncia) · 192 (SAMU).</span>
         </div>
       </footer>
+
+      {showEmergency && <EmergencyModal onClose={() => setShowEmergency(false)} />}
     </div>
   );
 };
