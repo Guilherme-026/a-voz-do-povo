@@ -2,11 +2,11 @@
 
 **Hackathon de Natal — Papo de Dev RJ · 2026**  
 **Tema:** Segurança Pública  
-**Participante:** [A PREENCHER: Seu nome completo]  
+**Participante:** Guilherme Oliveira Francisco  
 **Área de atuação:** Back-End  
-**Formato da entrega:** Aplicação web progressiva (PWA) com Front-end em React + TypeScript (Material Design 3 — Modos Claro e Noturno, build estático para HostGator Plano P) e Back-end em Node.js + TypeScript publicado no Google Cloud Run + Firestore  
+**Formato da entrega:** Aplicação web progressiva (PWA) com Front-end em React + TypeScript (Material Design 3 — Modos Claro e Noturno, build estático publicado na HostGator Plano P) e Back-end em Node.js + TypeScript publicado no Google Cloud Run + Firestore  
 **Pitch:** Descritivo completo com diagrama e prints reais no [documento complementar](docs/perguntas-projeto.md#4-faça-o-pitch-do-seu-projeto)  
-**Perfil para divulgação em caso de premiação:** [A PREENCHER: Link do seu LinkedIn / GitHub / Instagram]
+**Perfil para divulgação em caso de premiação:** [Instagram (@dev__guilherme)](https://www.instagram.com/dev__guilherme/) · [LinkedIn](https://www.linkedin.com/in/guilherme-oliveirafrancisco) · [GitHub](https://github.com/Guilherme-026)
 
 ## Sobre o projeto
 
@@ -34,7 +34,8 @@ A interface segue o **Material Design 3** com dois temas alternáveis no topo da
 
 ## Acesso à entrega
 
-- **Aplicação web (Front-end na HostGator):** [A PREENCHER APÓS DEPLOY: https://seu-dominio-hostgator.com.br]
+- **Aplicação web (Front-end na HostGator — domínio oficial):** https://avozdopovo-hackathon.com *(em processo final de validação/propagação de DNS e SSL na HostGator — caso ainda apresente indisponibilidade temporária durante o acesso, utilize o link temporário oficial da mesma hospedagem abaixo)*
+- **Aplicação web (Front-end na HostGator — link temporário garantido):** http://br598.teste.website/~guil3057/
 - **API Back-end v2.3 (Google Cloud Run):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api
 - **Healthcheck da API:** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/health
 - **Exportação de Dados Abertos (CSV):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/signals/export
@@ -44,9 +45,9 @@ A interface segue o **Material Design 3** com dois temas alternáveis no topo da
 
 ## Versão entregue
 
-**Identificação da versão:** `v2.3.0` — [A PREENCHER ANTES DO ENVIO: Link do commit final na branch `main` no GitHub]
+**Identificação da versão:** Tag [`v2.3.0`](https://github.com/Guilherme-026/a-voz-do-povo/tree/v2.3.0) (branch `main`, hash final registrado no e-mail de submissão)
 
-Esta versão corresponde integralmente à aplicação publicada e aos materiais enviados no primeiro e-mail de submissão, preservada sem alterações de 21 a 25/12/2026, inclusive.
+Esta versão corresponde integralmente à aplicação publicada na HostGator, à API no Cloud Run e aos materiais enviados no primeiro e-mail de submissão, preservada sem alterações de 21 a 25/12/2026, inclusive.
 
 ## Funcionalidades e resultados
 
