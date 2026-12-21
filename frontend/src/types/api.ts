@@ -344,3 +344,35 @@ export interface EvidenceVerifyResponse {
   exifStripped: boolean;
   removedMetadataTags: string[];
 }
+
+export interface WhatsAppParsedDraft {
+  ibgeCode: string;
+  municipalityName: string;
+  uf: string;
+  zone: string;
+  locationReference: string;
+  category: SignalCategory;
+  categoryLabel: string;
+  shift: TimeShift;
+  postType: PostType;
+  portalId: string;
+  headline: string;
+}
+
+export interface WhatsAppWebhookResponse {
+  ok: boolean;
+  outcome: 'PUBLISHED' | 'REJECTED_PII' | 'EMERGENCY_REDIRECT' | 'NEEDS_MORE_INFO';
+  sourceFormat: 'META_CLOUD_API' | 'SIMULATOR';
+  sourceMode: 'TEXT' | 'VOICE_TRANSCRIPT' | 'IMAGE_CAPTION';
+  senderPhoneStored: false;
+  botReply: string;
+  parsedPreview?: WhatsAppParsedDraft;
+  signal?: EnrichedSignal;
+  similarActiveSignals?: Array<{
+    id: string;
+    protocolCode: string;
+    locationReference: string;
+    corroborationCount: number;
+  }>;
+  violations?: PiiViolation[];
+}

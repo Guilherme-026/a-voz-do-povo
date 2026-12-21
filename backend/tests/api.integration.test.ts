@@ -410,6 +410,118 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
     const detailVoices = (await detailVoicesRes.json()) as { voicesCount: number; corroborations: unknown[] };
     assert.ok(detailVoices.corroborations.length >= 2);
     assert.equal(detailVoices.voicesCount, detailVoices.corroborations.length);
+
+    // 15. Versão 2.3 — Bot de WhatsApp (Meta Cloud API Webhook + Simulador "Zap do Bairro")
+    const challengeOk = await fetch(
+      `${srv.baseUrl}/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=avozdopovo_demo_verify_token&hub.challenge=meta_ok_999`
+    );
+    assert.equal(challengeOk.status, 200);
+    assert.equal(await challengeOk.text(), 'meta_ok_999');
+
+    const challengeBad = await fetch(
+      `${srv.baseUrl}/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong_token&hub.challenge=meta_ok_999`
+    );
+    assert.equal(challengeBad.status, 403);
+
+    // Payload oficial Meta WhatsApp Cloud API (número do remetente descartado, Zero-PII)
+    const metaWebhookRes = await fetch(`${srv.baseUrl}/api/webhooks/whatsapp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            changes: [
+              {
+                value: {
+                  messages: [
+                    {
+                      from: '5511999990000',
+                      type: 'text',
+                      text: {
+                        body: 'Oi gente, os postes da praça em Itaquera estão todos apagados à noite faz uma semana'
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      })
+    });
+    assert.equal(metaWebhookRes.status, 201);
+    const metaJson = (await metaWebhookRes.json()) as {
+      ok: boolean;
+      outcome: string;
+      sourceFormat: string;
+      senderPhoneStored: boolean;
+      signal: { category: string; shift: string; description: string; dePara: { primarySphere: string } };
+    };
+    assert.equal(metaJson.ok, true);
+    assert.equal(metaJson.outcome, 'PUBLISHED');
+    assert.equal(metaJson.sourceFormat, 'META_CLOUD_API');
+    assert.equal(metaJson.senderPhoneStored, false);
+    assert.equal(metaJson.signal.category, 'ILUMINACAO_PUBLICA');
+    assert.equal(metaJson.signal.shift, 'NOITE');
+    assert.equal(metaJson.signal.dePara.primarySphere, 'MUNICIPIO');
+    assert.ok(!metaJson.signal.description.includes('5511999990000'));
+
+    // Simulador com áudio transcrito + foto JPEG com EXIF -> EXIF removido + SHA-256
+    const simZapRes = await fetch(`${srv.baseUrl}/api/webhooks/whatsapp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'Ponto de ônibus na saída da estação em Guarulhos sem luz de madrugada',
+        sourceMode: 'VOICE_TRANSCRIPT',
+        imageBase64DataUrl: buildTinyJpegBase64WithExif(),
+        imageCaption: 'Parada sem iluminação na madrugada'
+      })
+    });
+    assert.equal(simZapRes.status, 201);
+    const simZapJson = (await simZapRes.json()) as {
+      outcome: string;
+      signal: {
+        category: string;
+        shift: string;
+        municipalityName: string;
+        evidence: { exifStripped: boolean; sha256: string };
+      };
+    };
+    assert.equal(simZapJson.outcome, 'PUBLISHED');
+    assert.equal(simZapJson.signal.category, 'PONTO_ONIBUS_ESTACAO');
+    assert.equal(simZapJson.signal.shift, 'MADRUGADA');
+    assert.equal(simZapJson.signal.municipalityName, 'Guarulhos');
+    assert.equal(simZapJson.signal.evidence.exifStripped, true);
+    assert.equal(simZapJson.signal.evidence.sha256.length, 64);
+
+    // Bloqueio Zero-PII no Zap (CPF / placa) retorna resposta educativa e não salva
+    const zapPiiRes = await fetch(`${srv.baseUrl}/api/webhooks/whatsapp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'Moro na Rua das Flores, 245 e meu CPF é 123.456.789-00, vi placa abc-1234 no escuro.'
+      })
+    });
+    assert.equal(zapPiiRes.status, 200);
+    const zapPiiJson = (await zapPiiRes.json()) as { ok: boolean; outcome: string; violations: unknown[] };
+    assert.equal(zapPiiJson.ok, false);
+    assert.equal(zapPiiJson.outcome, 'REJECTED_PII');
+    assert.ok(zapPiiJson.violations.length >= 2);
+
+    // Emergência em andamento redireciona para 190
+    const zapEmergRes = await fetch(`${srv.baseUrl}/api/webhooks/whatsapp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'Socorro tem tiroteio agora na minha rua!'
+      })
+    });
+    assert.equal(zapEmergRes.status, 200);
+    const zapEmergJson = (await zapEmergRes.json()) as { ok: boolean; outcome: string; botReply: string };
+    assert.equal(zapEmergJson.ok, false);
+    assert.equal(zapEmergJson.outcome, 'EMERGENCY_REDIRECT');
+    assert.ok(zapEmergJson.botReply.includes('190'));
   } finally {
     await srv.close();
   }

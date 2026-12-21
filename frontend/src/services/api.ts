@@ -270,5 +270,18 @@ export const api = {
   getDossier: (id: string) => requestJson<DossierResponse>(`/signals/${encodeURIComponent(id)}/dossier`),
 
   verifyEvidence: (id: string) =>
-    requestJson<EvidenceVerifyResponse>(`/signals/${encodeURIComponent(id)}/evidence/verify`)
+    requestJson<EvidenceVerifyResponse>(`/signals/${encodeURIComponent(id)}/evidence/verify`),
+
+  sendWhatsAppBotMessage: (body: {
+    message: string;
+    sourceMode?: 'TEXT' | 'VOICE_TRANSCRIPT' | 'IMAGE_CAPTION';
+    preferredPortalId?: string;
+    preferredIbgeCode?: string;
+    imageBase64DataUrl?: string;
+    imageCaption?: string;
+  }) =>
+    requestJson<import('../types/api').WhatsAppWebhookResponse>('/webhooks/whatsapp', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    })
 };

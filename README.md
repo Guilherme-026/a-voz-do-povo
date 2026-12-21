@@ -32,21 +32,24 @@ A interface segue o **Material Design 3** com dois temas alternáveis no topo da
 ## Acesso à entrega
 
 - **Aplicação web (Front-end na HostGator):** [A PREENCHER APÓS DEPLOY: https://seu-dominio-hostgator.com.br]
-- **API Back-end v2.2 (Google Cloud Run):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api
+- **API Back-end v2.3 (Google Cloud Run):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api
 - **Healthcheck da API:** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/health
 - **Exportação de Dados Abertos (CSV):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/signals/export
+- **Webhook WhatsApp (Meta Cloud API + Simulador):** `GET / POST` https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/webhooks/whatsapp
 
 **Código-fonte:** https://github.com/Guilherme-026/a-voz-do-povo
 
 ## Versão entregue
 
-**Identificação da versão:** `v2.2.0` — [A PREENCHER ANTES DO ENVIO: Link do commit final na branch `main` no GitHub]
+**Identificação da versão:** `v2.3.0` — [A PREENCHER ANTES DO ENVIO: Link do commit final na branch `main` no GitHub]
 
 Esta versão corresponde integralmente à aplicação publicada e aos materiais enviados no primeiro e-mail de submissão, preservada sem alterações de 21 a 25/12/2026, inclusive.
 
 ## Funcionalidades e resultados
 
-### Implementado no MVP (`v2.2`)
+### Implementado no MVP (`v2.3`)
+
+- **Bot "Zap do Bairro" + Webhook oficial WhatsApp (`GET/POST /api/webhooks/whatsapp`):** aceita tanto o payload oficial da **Meta WhatsApp Cloud API** quanto o **simulador interativo "💬 Mande no Zap"** dentro do app (com microfone gratuito via *Web Speech API*, anexo de foto e exemplos de teste). Extrai automaticamente bairro, cidade, categoria, turno e órgão responsável de mensagens informais, descarta o número do remetente (*Zero-PII*), bloqueia CPF/placas/endereços residenciais, remove EXIF/GPS de fotos e redireciona emergências em andamento para **190 / 180 / 192**.
 
 - **Central de Portais de Bairro e Timeline Social-Noticiosa:** canais comunitários temáticos e regionais (com filtro por portal, cidade, busca sem acento e 5 tipos de publicação: *Alerta Agora*, *Transporte & Via*, *Cobrança no Bairro*, *Aviso do Portal* e *Conquista do Bairro*).
 - **Escuta territorial anônima nacional (5.570 municípios):** catálogo com 14 municípios pré-configurados + suporte dinâmico a **qualquer município brasileiro** (com indicação se possui Guarda Municipal ou não) e busca prévia de pontos semelhantes para evitar duplicidades.

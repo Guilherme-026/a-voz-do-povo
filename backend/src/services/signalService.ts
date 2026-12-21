@@ -35,6 +35,13 @@ import { listIndicatorsForTerritory, matchOfficialIndicators } from '../data/off
 import { COMPETENCY_MATRIX } from '../data/competencyMatrix';
 import { buildFallbackMunicipality } from '../data/municipalities';
 import { COMMUNITY_PORTALS, findPortalById, inferPortalForLegacySignal } from '../data/portals';
+import {
+  buildSignalDraftFromWhatsApp,
+  extractWhatsAppInbound,
+  formatWhatsAppErrorReply,
+  isEmergencyInProgress,
+  WhatsAppWebhookResult
+} from '../engines/whatsappBotEngine';
 
 export class DomainNotFoundError extends Error {
   public readonly statusCode = 404;
@@ -1028,5 +1035,108 @@ export class SignalService {
       exifStripped: signal.evidence.exifStripped,
       removedMetadataTags: signal.evidence.removedMetadataTags
     };
+  }
+
+  async ingestWhatsAppWebhook(rawBody: unknown): Promise<WhatsAppWebhookResult> {
+    const inbound = extractWhatsAppInbound(rawBody);
+    if (!inbound) {
+      return {
+        ok: false,
+        outcome: 'NEEDS_MORE_INFO',
+        sourceFormat: 'SIMULATOR',
+        sourceMode: 'TEXT',
+        senderPhoneStored: false,
+        botReply:
+          '👋 Olá! Envie uma mensagem contando o bairro e o problema no espaço público (ex.: "Ponto de ônibus de Itaquera sem luz à noite") — sem nome, CPF ou telefone.'
+      };
+    }
+
+    if (inbound.isUnsupportedAudioPayload) {
+      return {
+        ok: false,
+        outcome: 'NEEDS_MORE_INFO',
+        sourceFormat: inbound.sourceFormat,
+        sourceMode: 'VOICE_TRANSCRIPT',
+        senderPhoneStored: false,
+        botReply:
+          '🎙️ Recebemos seu áudio! No ambiente gratuito de demonstração, use o botão de microfone do simulador "Zap do Bairro" (transcrição gratuita no navegador) ou envie a descrição em texto curto.'
+      };
+    }
+
+    if (inbound.message.length < 10) {
+      return {
+        ok: false,
+        outcome: 'NEEDS_MORE_INFO',
+        sourceFormat: inbound.sourceFormat,
+        sourceMode: inbound.sourceMode,
+        senderPhoneStored: false,
+        botReply:
+          '📝 Conte um pouquinho mais (pelo menos uma frase curta com o bairro e o que está acontecendo) para eu classificar o órgão certo e publicar anonimamente!'
+      };
+    }
+
+    if (isEmergencyInProgress(inbound.message)) {
+      return {
+        ok: false,
+        outcome: 'EMERGENCY_REDIRECT',
+        sourceFormat: inbound.sourceFormat,
+        sourceMode: inbound.sourceMode,
+        senderPhoneStored: false,
+        botReply: [
+          '🚨 *EMERGÊNCIA EM ANDAMENTO? LIGUE AGORA!*',
+          'Este canal comunitário NÃO aciona viaturas.',
+          '• *190* — Polícia Militar',
+          '• *180* — Central da Mulher',
+          '• *192* — SAMU | *193* — Bombeiros',
+          '',
+          'Assim que estiver em segurança, você pode registrar o ponto para cobrança preventiva do bairro.'
+        ].join('\n')
+      };
+    }
+
+    const municipalities = await this.repository.listMunicipalities();
+    const { draft, createInput } = buildSignalDraftFromWhatsApp(inbound, municipalities);
+
+    try {
+      const { signal, similarActiveSignals } = await this.createSignal(createInput);
+      const exifLine = signal.evidence?.exifStripped
+        ? `📸 Foto higienizada (EXIF/GPS removido · SHA-256 ${signal.evidence.sha256.slice(0, 12)}...).`
+        : null;
+
+      const replyLines = [
+        `✅ *Publicado anonimamente no A Voz do Povo!*`,
+        `• *Protocolo:* ${signal.protocolCode}`,
+        `• *Portal:* ${signal.portal.name}`,
+        `• *Local:* ${signal.zone} (${signal.municipalityName}/${signal.uf})`,
+        `• *Responsável mapeado:* ${signal.dePara.primarySphere} — ${signal.dePara.primaryOrgan}`,
+        exifLine,
+        '🔒 Seu número de WhatsApp não foi salvo nem exibido.',
+        '👉 Compartilhe o link com vizinhos para somar confirmações e abrir protocolo no órgão oficial.'
+      ].filter(Boolean);
+
+      return {
+        ok: true,
+        outcome: 'PUBLISHED',
+        sourceFormat: inbound.sourceFormat,
+        sourceMode: inbound.sourceMode,
+        senderPhoneStored: false,
+        botReply: replyLines.join('\n'),
+        parsedPreview: draft,
+        signal,
+        similarActiveSignals
+      };
+    } catch (err) {
+      const formatted = formatWhatsAppErrorReply(err);
+      return {
+        ok: false,
+        outcome: formatted.outcome,
+        sourceFormat: inbound.sourceFormat,
+        sourceMode: inbound.sourceMode,
+        senderPhoneStored: false,
+        botReply: formatted.botReply,
+        parsedPreview: draft,
+        violations: formatted.violations
+      };
+    }
   }
 }
