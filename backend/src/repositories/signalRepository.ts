@@ -24,12 +24,15 @@ export interface SignalRepository {
   updateSignal(signal: TerritorialSignal): Promise<TerritorialSignal>;
   listCorroborations(signalId: string): Promise<CorroborationRecord[]>;
   addCorroboration(record: CorroborationRecord): Promise<CorroborationRecord>;
+  /** Returns true if allowed (and records TTL); returns false if already interacted within TTL */
+  checkAndRecordInteraction(hash: string, ttlMs: number): Promise<boolean>;
 }
 
 export class MemorySignalRepository implements SignalRepository {
   public readonly mode = 'memory' as const;
   private signals = new Map<string, TerritorialSignal>();
   private corroborations = new Map<string, CorroborationRecord[]>();
+  private interactionGuards = new Map<string, number>();
   private initialized = false;
 
   async init(): Promise<void> {
@@ -95,6 +98,16 @@ export class MemorySignalRepository implements SignalRepository {
     list.push(record);
     this.corroborations.set(record.signalId, list);
     return record;
+  }
+
+  async checkAndRecordInteraction(hash: string, ttlMs: number): Promise<boolean> {
+    const now = Date.now();
+    const existing = this.interactionGuards.get(hash);
+    if (existing && existing > now) {
+      return false;
+    }
+    this.interactionGuards.set(hash, now + ttlMs);
+    return true;
   }
 }
 
@@ -164,10 +177,10 @@ export class FirestoreSignalRepository implements SignalRepository {
 
       await batch.commit();
     } else {
-      // Idempotently refresh synthetic demo docs to v2.0 schema (portalId, headline, protocolTracking) without touching real user posts
+      // Idempotently refresh synthetic demo docs to latest schema without touching real user posts
       const demoCheck = await this.db.collection('signals').doc('sig_demo_sp_001').get();
       const demoData = demoCheck.data() as TerritorialSignal | undefined;
-      if (demoCheck.exists && (!demoData?.headline || !demoData?.protocolTracking)) {
+      if (demoCheck.exists && (!demoData?.headline || !demoData?.protocolTracking || demoData?.voicesCount === undefined)) {
         const seed = buildSyntheticSeedData();
         const batch = this.db.batch();
         for (const s of seed.signals) {
@@ -251,6 +264,24 @@ export class FirestoreSignalRepository implements SignalRepository {
     await this.init();
     await this.db.collection('corroborations').doc(record.id).set(record);
     return record;
+  }
+
+  async checkAndRecordInteraction(hash: string, ttlMs: number): Promise<boolean> {
+    await this.init();
+    const now = Date.now();
+    const ref = this.db.collection('interaction_guards').doc(hash);
+    const snap = await ref.get();
+    if (snap.exists) {
+      const data = snap.data() as { expiresAt?: number } | undefined;
+      if (data?.expiresAt && data.expiresAt > now) {
+        return false;
+      }
+    }
+    await ref.set({
+      expiresAt: now + ttlMs,
+      recordedAt: new Date(now).toISOString()
+    });
+    return true;
   }
 }
 

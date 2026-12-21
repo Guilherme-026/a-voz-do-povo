@@ -72,6 +72,7 @@ export function buildSyntheticSeedData(): {
         lastConfirmedNote: 'Moradores confirmaram abertura de chamado no SP156 há 14 dias sem troca das lâmpadas (DEMO).'
       },
       corroborationCount: 7,
+      voicesCount: 2,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s1Created,
@@ -126,6 +127,7 @@ export function buildSyntheticSeedData(): {
         lastConfirmedNote: null
       },
       corroborationCount: 4,
+      voicesCount: 0,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s3Created,
@@ -168,6 +170,7 @@ export function buildSyntheticSeedData(): {
         lastConfirmedNote: null
       },
       corroborationCount: 5,
+      voicesCount: 1,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s2Created,
@@ -210,6 +213,7 @@ export function buildSyntheticSeedData(): {
         lastConfirmedNote: 'Solicitação de reforço de ronda encaminhada à PM há 11 dias (DEMO).'
       },
       corroborationCount: 6,
+      voicesCount: 1,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s4Created,
@@ -264,6 +268,7 @@ export function buildSyntheticSeedData(): {
         lastConfirmedNote: 'Dossiê entregue na Ouvidoria após 1º protocolo sem retorno (DEMO).'
       },
       corroborationCount: 6,
+      voicesCount: 0,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s5Created,
@@ -314,6 +319,7 @@ export function buildSyntheticSeedData(): {
         lastConfirmedNote: 'Pauta protocolada no CCS há 3 dias — aguardando retorno da ronda conjunta (DEMO).'
       },
       corroborationCount: 4,
+      voicesCount: 0,
       isSyntheticDemo: true,
       syntheticOriginNote: SYNTHETIC_NOTE,
       createdAt: s6Created,

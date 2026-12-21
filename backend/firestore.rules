@@ -4,12 +4,12 @@ rules_version = '2';
 // - Collection /municipalities/{ibgeCode}: IBGE 7-digit municipality catalog & official accountability channels (no PII).
 // - Collection /official_indicators/{indicatorId}: Verified aggregated public security statistics (FBSP 2026 / IBGE / MJSP / FGV, no PII).
 // - Collection /signals/{signalId}: Anonymous territorial signals sanitized by backend PII Guardrail + EXIF stripper + SHA-256 + audit log.
-// - Collection /corroborations/{corroborationId}: Anonymous community corroborations ("Tambem passo por isso") validated by backend PII Guardrail.
+// - Collection /corroborations/{corroborationId}: Anonymous community corroborations validated by backend PII Guardrail.
+// - Collection /interaction_guards/{guardHash}: One-way SHA-256 anonymous anti-spam hashes with TTL (zero raw IP or PII).
 //
 // Access Matrix:
-// All four collections are strictly SERVER-OWNED. No browser/mobile client connects directly to Firestore.
-// Every read and write is mediated exclusively by the Node.js REST API running on Cloud Run via firebase-admin/firestore
-// (which enforces Zod validation, PII Guardrail HTTP 422, EXIF removal, SHA-256 integrity, and state-machine transitions).
+// All five collections are strictly SERVER-OWNED. No browser/mobile client connects directly to Firestore.
+// Every read and write is mediated exclusively by the Node.js REST API running on Cloud Run via firebase-admin/firestore.
 // Therefore, ALL direct client SDK reads and writes are explicitly denied (least privilege / fail-closed).
 
 service cloud.firestore {
@@ -27,6 +27,10 @@ service cloud.firestore {
     }
 
     match /corroborations/{corroborationId} {
+      allow read, write: if false;
+    }
+
+    match /interaction_guards/{guardHash} {
       allow read, write: if false;
     }
 

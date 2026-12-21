@@ -12,6 +12,7 @@ import {
   MunicipalityCatalogItem,
   NormalizeSignalInput,
   OfficialIndicator,
+  PaginationMeta,
   PostType,
   ProtocolCheckinInput,
   ProtocolTracking,
@@ -80,6 +81,8 @@ export interface SignalListFilters {
   reliabilityLevel?: ReliabilityLevel;
   search?: string;
   sort?: SignalSortMode;
+  limit?: number;
+  offset?: number;
 }
 
 export function normalizeSearchText(value: string): string {
@@ -111,9 +114,6 @@ const ALERT_STALE_MS = 24 * 60 * 60 * 1000;
 const INTERACTION_TTL_MS = 24 * 60 * 60 * 1000;
 
 export class SignalService {
-  // Anonymous one-way hashed interaction guard (zero raw IP or PII stored)
-  private readonly interactionGuard = new Map<string, number>();
-
   constructor(private readonly repository: SignalRepository) {}
 
   async init(): Promise<void> {
@@ -124,27 +124,23 @@ export class SignalService {
     return this.repository.mode;
   }
 
-  private assertAnonymousActionAllowed(action: string, signalId: string, sessionKey?: string): void {
+  private async assertAnonymousActionAllowed(
+    action: string,
+    signalId: string,
+    sessionKey?: string
+  ): Promise<void> {
     if (!sessionKey) return;
-    const now = Date.now();
-    // Periodic lightweight cleanup to keep memory bounded
-    if (this.interactionGuard.size > 5000) {
-      for (const [k, exp] of this.interactionGuard.entries()) {
-        if (exp <= now) this.interactionGuard.delete(k);
-      }
-    }
     const digest = crypto
       .createHash('sha256')
       .update(`${action}:${signalId}:${sessionKey}`)
       .digest('hex');
-    const existingExp = this.interactionGuard.get(digest);
-    if (existingExp && existingExp > now) {
+    const allowed = await this.repository.checkAndRecordInteraction(digest, INTERACTION_TTL_MS);
+    if (!allowed) {
       throw new DomainRateLimitError(
         'ALREADY_INTERACTED',
         'Você já registrou esta ação neste ponto recentemente. Compartilhe o link para somar outros moradores!'
       );
     }
-    this.interactionGuard.set(digest, now + INTERACTION_TTL_MS);
   }
 
   async listMunicipalities(): Promise<MunicipalityCatalogItem[]> {
@@ -188,14 +184,18 @@ export class SignalService {
     });
   }
 
-  private async enrichSignal(signal: TerritorialSignal): Promise<EnrichedSignal> {
+  private async enrichSignal(
+    signal: TerritorialSignal,
+    options: { includeCorroborations?: boolean } = {}
+  ): Promise<EnrichedSignal> {
+    const includeCorroborations = options.includeCorroborations ?? true;
     const municipality = await this.resolveMunicipalityForSignal(signal);
     const officialContext = matchOfficialIndicators(signal.ibgeCode, signal.uf, signal.category);
     const reliability = evaluateReliability(signal, officialContext);
     const resolvedPostType: PostType =
       signal.status === 'RESOLVIDO' ? 'CONQUISTA' : signal.postType || inferPostType(signal.category, signal.status);
     const sla = evaluateSlaAndEscalation({ ...signal, postType: resolvedPostType }, municipality);
-    const corroborations = await this.repository.listCorroborations(signal.id);
+    const corroborations = includeCorroborations ? await this.repository.listCorroborations(signal.id) : [];
 
     const resolvedPortalId =
       signal.portalId || inferPortalForLegacySignal(signal.ibgeCode, signal.zone, signal.category);
@@ -211,6 +211,7 @@ export class SignalService {
       externalProtocolCode: null
     };
 
+    const voicesCount = includeCorroborations ? corroborations.length : (signal.voicesCount ?? 0);
     const normalizationsCount = signal.normalizationsCount ?? 0;
     const resolutionConfirmations =
       signal.resolutionConfirmations ?? (signal.status === 'RESOLVIDO' ? 2 : 0);
@@ -234,6 +235,7 @@ export class SignalService {
       headline,
       isStaleAlert,
       verificationStatus,
+      voicesCount,
       normalizationsCount,
       resolutionConfirmations,
       resolutionEvidence: signal.resolutionEvidence ?? null,
@@ -374,15 +376,12 @@ export class SignalService {
       }));
   }
 
-  async listSignals(filters: SignalListFilters = {}): Promise<{
-    items: EnrichedSignal[];
-    total: number;
-    summary: DashboardSummary;
-    emptyStateMessage: string | null;
-    dataNotice: string;
-  }> {
+  private async getFilteredSortedSignals(filters: SignalListFilters = {}): Promise<EnrichedSignal[]> {
     const rawSignals = await this.repository.listSignals();
-    const allEnriched = await Promise.all(rawSignals.map((s) => this.enrichSignal(s)));
+    // Skip subcollection N+1 queries in list views; full corroborations load only on detail/dossier.
+    const allEnriched = await Promise.all(
+      rawSignals.map((s) => this.enrichSignal(s, { includeCorroborations: false }))
+    );
 
     const normZoneFilter = filters.zone ? normalizeSearchText(filters.zone) : '';
     const normQuery = filters.search ? normalizeSearchText(filters.search) : '';
@@ -420,7 +419,7 @@ export class SignalService {
     });
 
     const sortMode = filters.sort || 'recentes';
-    const sorted = [...filtered].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       if (sortMode === 'populares') {
         if (b.corroborationCount !== a.corroborationCount) {
           return b.corroborationCount - a.corroborationCount;
@@ -444,16 +443,41 @@ export class SignalService {
       }
       return b.createdAt.localeCompare(a.createdAt);
     });
+  }
 
+  async listSignals(filters: SignalListFilters = {}): Promise<{
+    items: EnrichedSignal[];
+    total: number;
+    pagination: PaginationMeta;
+    summary: DashboardSummary;
+    emptyStateMessage: string | null;
+    dataNotice: string;
+  }> {
+    const sorted = await this.getFilteredSortedSignals(filters);
     const summary = this.buildSummary(sorted);
+
+    const rawLimit = typeof filters.limit === 'number' && Number.isFinite(filters.limit) ? Math.floor(filters.limit) : 20;
+    const limit = Math.min(100, Math.max(1, rawLimit));
+    const rawOffset = typeof filters.offset === 'number' && Number.isFinite(filters.offset) ? Math.floor(filters.offset) : 0;
+    const offset = Math.max(0, rawOffset);
+
+    const paginatedItems = sorted.slice(offset, offset + limit);
+    const pagination: PaginationMeta = {
+      total: sorted.length,
+      limit,
+      offset,
+      hasMore: offset + paginatedItems.length < sorted.length
+    };
+
     const emptyStateMessage =
       sorted.length === 0
         ? 'Nenhuma publicação encontrada nesse filtro. Limpe a busca ou envie um novo relato para este portal/bairro.'
         : null;
 
     return {
-      items: sorted,
+      items: paginatedItems,
       total: sorted.length,
+      pagination,
       summary,
       emptyStateMessage,
       dataNotice:
@@ -462,7 +486,7 @@ export class SignalService {
   }
 
   async exportSignalsCsv(filters: SignalListFilters = {}): Promise<string> {
-    const { items } = await this.listSignals(filters);
+    const items = await this.getFilteredSortedSignals(filters);
     const header = [
       'protocolo',
       'origem_demo',
@@ -655,6 +679,7 @@ export class SignalService {
         externalProtocolCode: null
       },
       corroborationCount: 1,
+      voicesCount: 0,
       normalizationsCount: 0,
       resolutionConfirmations: 0,
       isSyntheticDemo: false,
@@ -696,7 +721,7 @@ export class SignalService {
     }
 
     assertNoPii({ contextNote: input.contextNote });
-    this.assertAnonymousActionAllowed('corroborate', id, sessionKey);
+    await this.assertAnonymousActionAllowed('corroborate', id, sessionKey);
 
     const now = new Date().toISOString();
     const record: CorroborationRecord = {
@@ -711,12 +736,14 @@ export class SignalService {
     await this.repository.addCorroboration(record);
 
     const nextCount = signal.corroborationCount + 1;
+    const nextVoicesCount = (signal.voicesCount ?? 0) + 1;
     const nextStatus: SignalStatus =
       signal.status === 'SINALIZADO' && nextCount >= 2 ? 'CONSOLIDADO' : signal.status;
 
     const updated: TerritorialSignal = {
       ...signal,
       corroborationCount: nextCount,
+      voicesCount: nextVoicesCount,
       status: nextStatus,
       updatedAt: now,
       auditLog: [
@@ -753,7 +780,7 @@ export class SignalService {
     }
 
     assertNoPii({ note: input.note });
-    this.assertAnonymousActionAllowed('normalize', id, sessionKey);
+    await this.assertAnonymousActionAllowed('normalize', id, sessionKey);
 
     const now = new Date().toISOString();
     const nextNorms = (signal.normalizationsCount ?? 0) + 1;
@@ -762,13 +789,14 @@ export class SignalService {
         ? 'Possível boato / falso alarme'
         : 'Situação já normalizou no local';
 
-    if (input.note?.trim()) {
+    const hasNote = Boolean(input.note?.trim());
+    if (hasNote) {
       await this.repository.addCorroboration({
         id: `cor_${crypto.randomBytes(5).toString('hex')}`,
         signalId: signal.id,
         createdAt: now,
         shiftObserved: signal.shift,
-        contextNote: `[${reasonLabel}] ${input.note.trim()}`,
+        contextNote: `[${reasonLabel}] ${input.note!.trim()}`,
         isSyntheticDemo: false
       });
     }
@@ -776,6 +804,7 @@ export class SignalService {
     const updated: TerritorialSignal = {
       ...signal,
       normalizationsCount: nextNorms,
+      voicesCount: (signal.voicesCount ?? 0) + (hasNote ? 1 : 0),
       updatedAt: now,
       auditLog: [
         ...signal.auditLog,
@@ -784,7 +813,7 @@ export class SignalService {
           timestamp: now,
           action: 'SITUACAO_NORMALIZADA',
           actorType: 'CIDADAO_ANONIMO',
-          summary: `${reasonLabel} sinalizado pela comunidade (${nextNorms} registro(s)).${input.note?.trim() ? ` Obs.: ${input.note.trim()}` : ''}`
+          summary: `${reasonLabel} sinalizado pela comunidade (${nextNorms} registro(s)).${hasNote ? ` Obs.: ${input.note!.trim()}` : ''}`
         }
       ]
     };
@@ -881,7 +910,7 @@ export class SignalService {
 
     // Anti-sabotage guard (T3): community-confirmed points (3+ confirmations) require 2 independent resolution confirmations
     if (input.newStatus === 'RESOLVIDO' && signal.corroborationCount >= 3) {
-      this.assertAnonymousActionAllowed('resolve_confirm', id, sessionKey);
+      await this.assertAnonymousActionAllowed('resolve_confirm', id, sessionKey);
       const currentResConfs = signal.resolutionConfirmations ?? 0;
 
       if (currentResConfs < 1) {

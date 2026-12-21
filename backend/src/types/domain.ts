@@ -241,6 +241,7 @@ export interface TerritorialSignal {
   status: SignalStatus;
   protocolTracking?: ProtocolTracking;
   corroborationCount: number;
+  voicesCount?: number;
   normalizationsCount?: number;
   resolutionConfirmations?: number;
   isSyntheticDemo: boolean;
@@ -262,6 +263,7 @@ export interface EnrichedSignal extends TerritorialSignal {
   headline: string;
   isStaleAlert: boolean;
   verificationStatus: VerificationStatus;
+  voicesCount: number;
   normalizationsCount: number;
   resolutionConfirmations: number;
   resolutionEvidence: SanitizedEvidence | null;
@@ -270,6 +272,13 @@ export interface EnrichedSignal extends TerritorialSignal {
   sla: SlaEvaluation;
   officialContext: OfficialIndicator[];
   corroborations: CorroborationRecord[];
+}
+
+export interface PaginationMeta {
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
 }
 
 export interface PiiViolation {
