@@ -522,6 +522,26 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
     assert.equal(zapEmergJson.ok, false);
     assert.equal(zapEmergJson.outcome, 'EMERGENCY_REDIRECT');
     assert.ok(zapEmergJson.botReply.includes('190'));
+
+    // Cidade fora do catálogo (Poá/SP) + bairro "Cidade Kemel" reconhecidos automaticamente via fallback 5.570 municípios
+    const poaRes = await fetch(`${srv.baseUrl}/api/webhooks/whatsapp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'ponto de ônibus sem iluminação Cidade Kemel Poá horário que mais fica escuro',
+        sourceMode: 'VOICE_TRANSCRIPT'
+      })
+    });
+    assert.equal(poaRes.status, 201);
+    const poaJson = (await poaRes.json()) as {
+      outcome: string;
+      signal: { municipalityName: string; uf: string; zone: string; shift: string };
+    };
+    assert.equal(poaJson.outcome, 'PUBLISHED');
+    assert.equal(poaJson.signal.municipalityName, 'Poá');
+    assert.equal(poaJson.signal.uf, 'SP');
+    assert.equal(poaJson.signal.zone, 'Cidade Kemel');
+    assert.equal(poaJson.signal.shift, 'NOITE');
   } finally {
     await srv.close();
   }
