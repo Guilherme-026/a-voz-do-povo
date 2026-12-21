@@ -5,29 +5,32 @@
 **Participante:** [A PREENCHER: Seu nome completo]  
 **Área de atuação:** Back-End  
 **Formato da entrega:** Aplicação web progressiva (PWA) com Front-end em React + TypeScript (Material Design 3 — Modos Claro e Noturno, build estático para HostGator Plano P) e Back-end em Node.js + TypeScript publicado no Google Cloud Run + Firestore  
-**Pitch:** Descritivo completo com prints reais (Claro e Noturno) e diagrama no [documento complementar](docs/perguntas-projeto.md#4-faça-o-pitch-do-seu-projeto) *(ou substituir pelo link do vídeo de até 1min30, caso grave vídeo)*  
+**Pitch:** Descritivo completo com diagrama e prints reais no [documento complementar](docs/perguntas-projeto.md#4-faça-o-pitch-do-seu-projeto)  
 **Perfil para divulgação em caso de premiação:** [A PREENCHER: Link do seu LinkedIn / GitHub / Instagram]
 
 ## Sobre o projeto
 
 No Brasil, a segurança pública é dividida entre entes autônomos sem hierarquia entre si — União, Estados e Municípios —, o que gera perda de dados na passagem de bastão e deixa bairros periféricos sem acompanhamento contínuo. Ao mesmo tempo, a população já relata diariamente problemas de rua, transporte e segurança em páginas informais de bairro nas redes sociais, mas essa inteligência viva morre dispersa, vulnerável a boatos e sem continuidade de cobrança, alimentando a desconfiança na política pública.
 
-O **A Voz do Povo (v2.2)** é uma **central comunitária de portais de bairro, alertas anônimos e lembrete real de cobrança cívica** com núcleo Back-End robusto: transforma relatos informais em **dados estruturados sem dados pessoais (Zero-PII)**, permite validação colaborativa contra boatos, traduz a burocracia mostrando **quem e quando cobrar** de forma honesta (baseada apenas em protocolos realmente confirmados pela comunidade) e dá visibilidade pública às **pequenas vitórias** acumuladas em qualquer um dos **5.570 municípios brasileiros**.
+O **A Voz do Povo (v2.3)** é uma **central comunitária de portais de bairro, alertas anônimos e lembrete real de cobrança cívica** com núcleo Back-End robusto: transforma relatos informais em **dados estruturados sem dados pessoais (Zero-PII)**, permite validação colaborativa contra boatos, traduz a burocracia mostrando **quem e quando cobrar** de forma honesta (baseada apenas em protocolos realmente confirmados pela comunidade) e dá visibilidade pública às **pequenas vitórias** acumuladas em qualquer um dos **5.570 municípios brasileiros**.
 
 > **Aviso institucional e de privacidade:** O **A Voz do Povo** é um projeto demonstrativo desenvolvido para o Hackathon de Natal — Papo de Dev RJ 2026. **Não é um canal oficial de emergência, não substitui 190 / 180 / 181 / 192 / Delegacias e não coleta dados pessoais nem denúncias reais.**
 
 ![Diagrama de arquitetura e fluxo de valor do A Voz do Povo](docs/imagens/diagrama-a-voz-do-povo.png)
 
-## Interface real (Material Design 3 — Claro + Noturno)
+## Interface real (Material Design 3 — Claro + Noturno + Bot Zap do Bairro)
 
-A interface segue o **Material Design 3** com dois temas alternáveis no topo da aplicação (além de **PWA instalável** e **barra inferior mobile** em telas `<= 860px`):
+A interface segue o **Material Design 3** com dois temas alternáveis no topo da aplicação (além de **PWA instalável**, **barra inferior mobile** em telas `<= 860px` e chat interativo **Zap do Bairro**):
 
 - **Modo Claro — Abrigo Cívico:** superfícies leves, leitura clara para informações críticas e foco em tranquilidade cívica.
 - **Modo Noturno — Foco Noturno:** alto conforto visual para uso à noite no ponto de ônibus, transporte ou rua, com contraste auditado em todos os cards e modais.
+- **Bot "Zap do Bairro":** simulador interativo integrado ao webhook oficial WhatsApp (`POST /api/webhooks/whatsapp`), com microfone nativo, foto com remoção EXIF, bloqueio Zero-PII e redirecionamento imediato de emergências para o `190`.
 
 ![Timeline do A Voz do Povo em Modo Claro — Material Design 3](docs/imagens/tela-timeline-claro.png)
 
 ![Timeline do A Voz do Povo em Modo Noturno — Material Design 3](docs/imagens/tela-timeline-noturno.png)
+
+![Chat interativo Zap do Bairro com proteção Zero-PII e redirecionamento 190](docs/imagens/tela-zap-do-bairro.png)
 
 ## Acesso à entrega
 
@@ -148,6 +151,7 @@ docs/
     diagrama-a-voz-do-povo.png      # Diagrama de fluxo e proposta de valor
     tela-timeline-claro.png         # Print real — Material Design 3 (Abrigo Cívico)
     tela-timeline-noturno.png       # Print real — Material Design 3 (Foco Noturno)
+    tela-zap-do-bairro.png          # Print real — Bot comunitário Zap do Bairro
 backend/                            # API REST Node.js + TypeScript (Cloud Run + Firestore)
   firestore.rules                   # Regras fail-closed (acesso exclusivo via servidor)
   .env.example

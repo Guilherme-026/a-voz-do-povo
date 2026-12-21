@@ -109,6 +109,10 @@ A criminologia mostra que grande parte das ocorrências se concentra em uma pequ
 
 ![Timeline do A Voz do Povo em Modo Noturno — Foco Noturno](imagens/tela-timeline-noturno.png)
 
+- **Bot comunitário "Zap do Bairro" (webhook padrão Meta WhatsApp Cloud API, microfone nativo, foto com remoção EXIF, proteção Zero-PII e redirecionamento imediato para o 190):**
+
+![Chat interativo Zap do Bairro — A Voz do Povo](imagens/tela-zap-do-bairro.png)
+
 ## Bibliografia
 
 ### B1 — Constituição da República Federativa do Brasil de 1988 (Art. 18 e Art. 144)
