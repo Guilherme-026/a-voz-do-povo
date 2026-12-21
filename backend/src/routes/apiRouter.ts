@@ -118,7 +118,7 @@ export function createApiRouter(service: SignalService): Router {
   router.get('/', (_req, res) => {
     res.json({
       name: 'A Voz do Povo — Central Comunitária de Portais de Bairro e Lembrete Real de Cobrança',
-      version: '2.1.0',
+      version: '2.2.0',
       hackathon: 'Hackathon de Natal — Papo de Dev RJ 2026 (Segurança Pública)',
       disclaimer:
         'Projeto cívico demonstrativo sem coleta de dados pessoais. Não substitui canais oficiais de emergência (190 / 180 / 181).',
@@ -128,7 +128,7 @@ export function createApiRouter(service: SignalService): Router {
         'GET /api/catalog/municipalities',
         'GET /api/catalog/categories',
         'GET /api/indicators?ibgeCode=3550308',
-        'GET /api/signals?portalId=&postType=&ibgeCode=&zone=&category=&sphere=&status=&search=&sort=recentes|populares|cobranca',
+        'GET /api/signals?portalId=&postType=&ibgeCode=&zone=&category=&sphere=&status=&search=&sort=recentes|populares|cobranca&limit=20&offset=0',
         'GET /api/signals/export?format=csv',
         'GET /api/signals/similar?ibgeCode=&municipalityName=&zone=&category=',
         'POST /api/signals',
@@ -150,7 +150,7 @@ export function createApiRouter(service: SignalService): Router {
       res.json({
         status: 'ok',
         service: 'a-voz-do-povo-api',
-        version: '2.1.0',
+        version: '2.2.0',
         storageMode: service.getStorageMode(),
         timestamp: new Date().toISOString(),
         privacyMode: 'ZERO_PII_GUARDRAIL_ACTIVE',
@@ -249,6 +249,9 @@ export function createApiRouter(service: SignalService): Router {
       const sort: SignalSortMode | undefined =
         sortRaw === 'recentes' || sortRaw === 'populares' || sortRaw === 'cobranca' ? sortRaw : undefined;
 
+      const limitRaw = typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : undefined;
+      const offsetRaw = typeof req.query.offset === 'string' ? Number.parseInt(req.query.offset, 10) : undefined;
+
       const result = await service.listSignals({
         portalId: typeof req.query.portalId === 'string' && req.query.portalId ? req.query.portalId : undefined,
         postType:
@@ -274,7 +277,9 @@ export function createApiRouter(service: SignalService): Router {
             ? (req.query.reliabilityLevel as ReliabilityLevel)
             : undefined,
         search: typeof req.query.search === 'string' ? req.query.search : undefined,
-        sort
+        sort,
+        limit: Number.isFinite(limitRaw) ? limitRaw : undefined,
+        offset: Number.isFinite(offsetRaw) ? offsetRaw : undefined
       });
       res.json(result);
     })

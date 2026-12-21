@@ -377,6 +377,39 @@ test('API Integration: fluxo ponta a ponta (health, seed, PII 422, criação com
     const csvText = await csvRes.text();
     assert.ok(csvText.includes('protocolo,origem_demo,portal'));
     assert.ok(csvText.includes('AVP-3550308-0001'));
+
+    // 14. Versão 2.2 — Paginação real (limit/offset) + zero N+1 na listagem (corroborations=[] e voicesCount populado)
+    const page1Res = await fetch(`${srv.baseUrl}/api/signals?limit=2&offset=0`);
+    assert.equal(page1Res.status, 200);
+    const page1 = (await page1Res.json()) as {
+      total: number;
+      items: Array<{ id: string; voicesCount: number; corroborations: unknown[] }>;
+      pagination: { total: number; limit: number; offset: number; hasMore: boolean };
+    };
+    assert.equal(page1.items.length, 2);
+    assert.equal(page1.pagination.limit, 2);
+    assert.equal(page1.pagination.offset, 0);
+    assert.equal(page1.pagination.hasMore, true);
+    assert.ok(page1.pagination.total >= 6);
+    assert.equal(page1.items[0].corroborations.length, 0);
+    assert.equal(typeof page1.items[0].voicesCount, 'number');
+
+    const page2Res = await fetch(`${srv.baseUrl}/api/signals?limit=2&offset=2`);
+    assert.equal(page2Res.status, 200);
+    const page2 = (await page2Res.json()) as {
+      items: Array<{ id: string }>;
+      pagination: { offset: number };
+    };
+    assert.equal(page2.items.length, 2);
+    assert.equal(page2.pagination.offset, 2);
+    assert.notEqual(page2.items[0].id, page1.items[0].id);
+
+    // Detalhe individual continua carregando corroborations[] completo e voicesCount coerente
+    const detailVoicesRes = await fetch(`${srv.baseUrl}/api/signals/sig_demo_sp_001`);
+    assert.equal(detailVoicesRes.status, 200);
+    const detailVoices = (await detailVoicesRes.json()) as { voicesCount: number; corroborations: unknown[] };
+    assert.ok(detailVoices.corroborations.length >= 2);
+    assert.equal(detailVoices.voicesCount, detailVoices.corroborations.length);
   } finally {
     await srv.close();
   }
