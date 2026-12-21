@@ -1,0 +1,21 @@
+{
+  "name": "A Voz do Povo — Portais de Bairro e Cobrança Real",
+  "short_name": "Voz do Povo",
+  "description": "Central comunitária de portais de bairro, alertas anônimos sem dados pessoais e lembrete real de cobrança em Segurança Pública.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#006874",
+  "background_color": "#f6fafb",
+  "categories": ["news", "social", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

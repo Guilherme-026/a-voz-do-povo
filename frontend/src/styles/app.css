@@ -1742,11 +1742,63 @@ textarea:focus-visible {
 }
 
 /* ============================================================================
-   Responsive (Mobile < 860px)
+   Load More Pagination + File Input M3 Polish
+   ============================================================================ */
+.feed-load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+input[type='file']::file-selector-button {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 6px 14px;
+  margin-right: 10px;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+input[type='file']::file-selector-button:hover {
+  filter: brightness(0.96);
+}
+
+/* ============================================================================
+   Material Design 3 Mobile Bottom Navigation Bar (hidden on desktop)
+   ============================================================================ */
+.mobile-bottom-nav {
+  display: none;
+}
+
+/* ============================================================================
+   Responsive (Mobile <= 860px)
    ============================================================================ */
 @media (max-width: 860px) {
   .app-header {
-    position: static;
+    position: sticky;
+    top: 0;
+  }
+
+  .app-header-inner {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .brand-subtitle {
+    display: none;
+  }
+
+  .nav-desktop-only {
+    display: none;
+  }
+
+  .main-container {
+    padding: 16px 14px 28px;
   }
 
   .timeline-layout,
@@ -1764,5 +1816,72 @@ textarea:focus-visible {
 
   .feed-action-btn.whatsapp-tint {
     margin-left: 0;
+  }
+
+  .app-footer {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--md-surface-card);
+    border-top: 1px solid var(--md-outline-variant);
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+  }
+
+  .mobile-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: none;
+    background: transparent;
+    color: var(--md-on-surface-variant);
+    padding: 2px 4px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+
+  .mobile-nav-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 30px;
+    border-radius: var(--radius-pill);
+    font-size: 16px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .mobile-nav-label {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  .mobile-nav-item.active {
+    color: var(--md-on-surface);
+  }
+
+  .mobile-nav-item.active .mobile-nav-pill {
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+  }
+
+  .mobile-nav-item.emergency-item {
+    color: var(--md-error);
+  }
+
+  .mobile-nav-item.emergency-item .mobile-nav-pill {
+    background: var(--md-error-container);
+    color: var(--md-on-error-container);
   }
 }

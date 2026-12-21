@@ -136,6 +136,8 @@ export const api = {
     reliabilityLevel?: ReliabilityLevel | '';
     search?: string;
     sort?: SignalSortMode;
+    limit?: number;
+    offset?: number;
   }) => {
     const params = new URLSearchParams();
     if (filters.portalId) params.set('portalId', filters.portalId);
@@ -148,6 +150,8 @@ export const api = {
     if (filters.reliabilityLevel) params.set('reliabilityLevel', filters.reliabilityLevel);
     if (filters.search?.trim()) params.set('search', filters.search.trim());
     if (filters.sort) params.set('sort', filters.sort);
+    if (typeof filters.limit === 'number') params.set('limit', String(filters.limit));
+    if (typeof filters.offset === 'number') params.set('offset', String(filters.offset));
     const qs = params.toString();
     return requestJson<SignalsListResponse>(`/signals${qs ? `?${qs}` : ''}`);
   },

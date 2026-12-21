@@ -237,6 +237,7 @@ export interface EnrichedSignal {
   headline: string;
   isStaleAlert: boolean;
   verificationStatus: VerificationStatus;
+  voicesCount?: number;
   normalizationsCount: number;
   resolutionConfirmations: number;
   resolutionEvidence: SanitizedEvidence | null;
@@ -266,6 +267,13 @@ export interface EnrichedSignal {
   corroborations: CorroborationRecord[];
 }
 
+export interface PaginationMeta {
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
 export interface ZoneRankingItem {
   zone: string;
   municipalityName: string;
@@ -292,6 +300,7 @@ export interface DashboardSummary {
 export interface SignalsListResponse {
   items: EnrichedSignal[];
   total: number;
+  pagination?: PaginationMeta;
   summary: DashboardSummary;
   emptyStateMessage: string | null;
   dataNotice: string;
