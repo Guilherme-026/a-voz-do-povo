@@ -4,64 +4,78 @@
 **Tema:** Segurança Pública  
 **Participante:** [A PREENCHER: Seu nome completo]  
 **Área de atuação:** Back-End  
-**Formato da entrega:** Aplicação web (MVP funcional com Front-end em React + TypeScript hospedado na HostGator e Back-end em Node.js + TypeScript hospedado no Google Cloud Run + Firestore)  
-**Pitch:** Descritivo completo com prints e diagrama no [documento complementar](docs/perguntas-projeto.md#4-faça-o-pitch-do-seu-projeto) *(ou substituir pelo link do vídeo de até 1min30, caso grave vídeo)*  
+**Formato da entrega:** Aplicação web progressiva (PWA) com Front-end em React + TypeScript (Material Design 3 — Modos Claro e Noturno, build estático para HostGator Plano P) e Back-end em Node.js + TypeScript publicado no Google Cloud Run + Firestore  
+**Pitch:** Descritivo completo com prints reais (Claro e Noturno) e diagrama no [documento complementar](docs/perguntas-projeto.md#4-faça-o-pitch-do-seu-projeto) *(ou substituir pelo link do vídeo de até 1min30, caso grave vídeo)*  
 **Perfil para divulgação em caso de premiação:** [A PREENCHER: Link do seu LinkedIn / GitHub / Instagram]
 
 ## Sobre o projeto
 
-No Brasil, a segurança pública é dividida entre entes autônomos sem hierarquia entre si — União, Estados e Municípios —, o que frequentemente gera perda de dados na passagem de bastão e deixa pontos periféricos sem acompanhamento contínuo. Ao mesmo tempo, a população já relata problemas urbanos e de segurança diariamente em redes sociais e páginas informais de bairro, mas essa inteligência viva morre dispersa, sem estrutura técnica, sem validação e sem retorno, alimentando a desconfiança na política pública.
+No Brasil, a segurança pública é dividida entre entes autônomos sem hierarquia entre si — União, Estados e Municípios —, o que gera perda de dados na passagem de bastão e deixa bairros periféricos sem acompanhamento contínuo. Ao mesmo tempo, a população já relata diariamente problemas de rua, transporte e segurança em páginas informais de bairro nas redes sociais, mas essa inteligência viva morre dispersa, vulnerável a boatos e sem continuidade de cobrança, alimentando a desconfiança na política pública.
 
-O **A Voz do Povo** é uma aplicação web cívica com núcleo Back-End voltado a **transformar relatos territoriais informais em dados estruturados e confiáveis**, traduzir a burocracia mostrando **quem e quando cobrar** quando um problema não avança, e oferecer **visibilidade pública** para que a população seja ouvida e acompanhe pequenas vitórias somadas no seu município.
+O **A Voz do Povo (v2.2)** é uma **central comunitária de portais de bairro, alertas anônimos e lembrete real de cobrança cívica** com núcleo Back-End robusto: transforma relatos informais em **dados estruturados sem dados pessoais (Zero-PII)**, permite validação colaborativa contra boatos, traduz a burocracia mostrando **quem e quando cobrar** de forma honesta (baseada apenas em protocolos realmente confirmados pela comunidade) e dá visibilidade pública às **pequenas vitórias** acumuladas em qualquer um dos **5.570 municípios brasileiros**.
 
-> **Aviso institucional e de privacidade:** O **A Voz do Povo** é um projeto demonstrativo desenvolvido para o Hackathon de Natal — Papo de Dev RJ 2026. **Não é um canal oficial de emergência, não substitui 190 / 180 / 181 / Delegacias e não coleta dados pessoais nem denúncias reais.**
+> **Aviso institucional e de privacidade:** O **A Voz do Povo** é um projeto demonstrativo desenvolvido para o Hackathon de Natal — Papo de Dev RJ 2026. **Não é um canal oficial de emergência, não substitui 190 / 180 / 181 / 192 / Delegacias e não coleta dados pessoais nem denúncias reais.**
 
 ![Diagrama de arquitetura e fluxo de valor do A Voz do Povo](docs/imagens/diagrama-a-voz-do-povo.png)
+
+## Interface real (Material Design 3 — Claro + Noturno)
+
+A interface segue o **Material Design 3** com dois temas alternáveis no topo da aplicação (além de **PWA instalável** e **barra inferior mobile** em telas `<= 860px`):
+
+- **Modo Claro — Abrigo Cívico:** superfícies leves, leitura clara para informações críticas e foco em tranquilidade cívica.
+- **Modo Noturno — Foco Noturno:** alto conforto visual para uso à noite no ponto de ônibus, transporte ou rua, com contraste auditado em todos os cards e modais.
+
+![Timeline do A Voz do Povo em Modo Claro — Material Design 3](docs/imagens/tela-timeline-claro.png)
+
+![Timeline do A Voz do Povo em Modo Noturno — Material Design 3](docs/imagens/tela-timeline-noturno.png)
 
 ## Acesso à entrega
 
 - **Aplicação web (Front-end na HostGator):** [A PREENCHER APÓS DEPLOY: https://seu-dominio-hostgator.com.br]
-- **API Back-end (Google Cloud Run):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api
+- **API Back-end v2.2 (Google Cloud Run):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api
 - **Healthcheck da API:** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/health
+- **Exportação de Dados Abertos (CSV):** https://a-voz-do-povo-api-1005703407988.us-east1.run.app/api/signals/export
 
-**Código-fonte, quando aplicável:** https://github.com/Guilherme-026/a-voz-do-povo
+**Código-fonte:** https://github.com/Guilherme-026/a-voz-do-povo
 
 ## Versão entregue
 
-**Identificação da versão:** [A PREENCHER ANTES DO ENVIO: Link do commit final no GitHub]
+**Identificação da versão:** `v2.2.0` — [A PREENCHER ANTES DO ENVIO: Link do commit final na branch `main` no GitHub]
 
 Esta versão corresponde integralmente à aplicação publicada e aos materiais enviados no primeiro e-mail de submissão, preservada sem alterações de 21 a 25/12/2026, inclusive.
 
 ## Funcionalidades e resultados
 
-### Implementado no MVP *(escopo em desenvolvimento / entrega do hackathon)*
+### Implementado no MVP (`v2.2`)
 
-- **Escuta territorial anônima (Privacy by Design):** registro de sinais situacionais/urbanos por município (código IBGE), zona/bairro, categoria e turno — sem login pessoal, nome, CPF, telefone, e-mail ou endereço residencial.
-- **PII Guardrail no Back-End:** validação automática que detecta e rejeita (`HTTP 422`) qualquer tentativa de inserir dados pessoais identificáveis (como CPF, telefone ou e-mail) no texto do registro.
-- **Prova concreta higienizada e íntegra:** suporte opcional a foto do ambiente/infraestrutura ou link de referência pública, com **remoção automática de metadados EXIF** (GPS e dispositivo) no servidor e geração de **hash SHA-256** para verificação de integridade.
-- **Motor de De/Para Institucional:** traduz a linguagem informal do cidadão para taxonomia técnica padronizada de prevenção situacional/segurança urbana e identifica automaticamente o órgão competente (**Município** vs. **Estado**), explicando o motivo legal.
-- **Motor de Confiabilidade (anti-ruído):** agrupa sinais equivalentes na mesma zona e eleva o nível de evidência por camadas — `Sinal inicial` → `Corroborado pela comunidade ("Também passo por isso")` → `Cruzado com dado oficial (SINESP/MJSP)`.
-- **Régua da Burocracia ("Quem e Quando Cobrar"):** máquina de estados com controle de prazos (SLA), trilha de auditoria e escalonamento automático (Prefeitura/Órgão de 1º nível → Ouvidoria → CONSEG → Câmara Municipal → Ministério Público / pedido via LAI), exibindo os canais oficiais reais.
-- **Dossiê Técnico de Cobrança exportável:** geração de relatório estruturado pronto para levar a reuniões do CONSEG, Ouvidorias ou Ministério Público, preservando fontes, hash de evidência e separação entre dados oficiais e sinais comunitários.
-- **Mural de Visibilidade e Placar de Pequenas Vitórias:** visão aberta por município com dias sem resposta, nível de corroboração e pontos resolvidos.
+- **Central de Portais de Bairro e Timeline Social-Noticiosa:** canais comunitários temáticos e regionais (com filtro por portal, cidade, busca sem acento e 5 tipos de publicação: *Alerta Agora*, *Transporte & Via*, *Cobrança no Bairro*, *Aviso do Portal* e *Conquista do Bairro*).
+- **Escuta territorial anônima nacional (5.570 municípios):** catálogo com 14 municípios pré-configurados + suporte dinâmico a **qualquer município brasileiro** (com indicação se possui Guarda Municipal ou não) e busca prévia de pontos semelhantes para evitar duplicidades.
+- **Blindagem Zero-PII e Anti-Linchamento (`HTTP 422`):** o `PII Guardrail` no Back-End bloqueia CPF, e-mail, telefone, `@perfil`, placas veiculares (padrão antigo e Mercosul, em maiúsculas ou minúsculas), endereços residenciais com número (`Rua/Av. X, 245`) e acusações pessoais/nominais contra cidadãos (`ACUSACAO_PESSOAL`).
+- **Prova concreta higienizada + Antes/Depois:** upload opcional de foto do ambiente público (ou link público HTTPS) tanto na abertura quanto na resolução (*Antes/Depois*), com **remoção automática de metadados EXIF/GPS** no servidor e **hash criptográfico SHA-256** verificável.
+- **Validação comunitária anti-boato (inspiração Waze & Fogo Cruzado):** ações rápidas **`👍 Ainda está`** × **`✅ Normalizou / Contestar`**, selos de verificação (*Relato inicial*, *Confirmado pela comunidade*, *Normalizou / Contestado*) e **anti-alerta zumbi** (alertas de rua com mais de 24h deixam de aparecer como ocorrência ativa agora).
+- **Motor de De/Para Institucional + Lembrete Real de Cobrança (honesto):** traduz o relato para a competência legal (**Município** vs. **Estado** vs. **Conjunta**), nunca inventa avanço automático de órgãos públicos e só ativa a contagem de prazo quando a comunidade confirma que abriu protocolo real no canal oficial (com ordem sequencial e campo opcional para compartilhar o **nº público do protocolo** 156/Ouvidoria).
+- **Proteção anti-sabotagem e anti-spam persistente:** encerrar um ponto já confirmado pela comunidade (3+ confirmações) como `RESOLVIDO` exige **2 confirmações independentes**; e ações repetidas da mesma sessão anônima são limitadas (`HTTP 429`) via hash unidirecional **SHA-256** persistido na coleção `interaction_guards` do Firestore (sem armazenar IP bruto ou PII).
+- **Dossiê Técnico + Texto Pronto + WhatsApp + Dados Abertos (CSV):** gera texto simples pronto para colar no 156/Ouvidoria, dossiê estruturado/imprimível em PDF, link direto de compartilhamento no WhatsApp (`?ponto=ID`) e exportação **CSV (UTF-8 BOM)** dos dados abertos filtrados, além do ranking **Bairros em foco**.
+- **Modal de Emergência Rápida:** acesso imediato a **190 (PM)**, **180 (Mulher)**, **181 (Disque-Denúncia)**, **192 (SAMU)**, **193 (Bombeiros)**, **100 (Direitos Humanos)** e Delegacia Eletrônica.
+- **Performance e Escala de Back-End (`v2.2`):** eliminação de leituras **N+1** na listagem da timeline (contador `voicesCount` desnormalizado na listagem; comentários detalhados carregados sob demanda no detalhe/dossiê) e paginação real via `limit` e `offset` com botão **"Carregar mais publicações"**.
+- **Experiência Mobile & PWA Instalável:** manifesto web (`manifest.webmanifest`), Service Worker leve (`network-first`), ícone vetorial e **barra de navegação inferior Material Design 3** em celulares (`<= 860px`).
 
 ### Separação explícita de dados
 
-- **Dados públicos reais (agregados, sem dados pessoais):** indicadores municipais agregados da base nacional do **SINESP / MJSP** e matriz constitucional/legal de competências e canais oficiais reais.
-- **Dados sintéticos de demonstração:** os sinais comunitários pré-carregados (focados no piloto em São Paulo) e evidências visuais demonstrativas são **fictícios**, não representam pessoas ou ocorrências reais e aparecem claramente identificados na interface com o selo **`DADO SINTÉTICO (DEMO)`**.
+- **Dados públicos reais (agregados, sem dados pessoais):** indicadores oficiais agregados (FBSP 2026 / IBGE / MJSP / FGV) e matriz constitucional/legal de competências e canais oficiais reais.
+- **Dados sintéticos de demonstração:** os sinais comunitários pré-carregados e portais de exemplo são **fictícios**, não representam pessoas ou ocorrências reais e aparecem claramente identificados na interface e no CSV com o selo **`DEMO` / `DADO_SINTETICO_DEMO`**.
 
 ## Tecnologias utilizadas
 
-- **Front-end:** React, TypeScript, Vite (build estático hospedado na **HostGator Plano P**).
-- **Back-end:** Node.js, TypeScript, API REST em camadas (hospedada no **Google Cloud Run**).
-- **Banco de dados:** Google Cloud Firestore (Starter Tier).
-- **Segurança, validação e integridade:** validação de schema, PII Guardrail (regex/regras de bloqueio de dados pessoais), remoção de metadados EXIF e hashing criptográfico **SHA-256** (`crypto` nativo do Node.js).
-- **Declaração de uso de IA e bibliotecas:** foram utilizadas bibliotecas open-source do ecossistema JavaScript/TypeScript e apoio de IA generativa (assistente de desenvolvimento e apoio na geração de diagramas/revisão de documentação), com toda a arquitetura, validação de regras, fontes bibliográficas e testes revisados pelo participante.
+- **Front-end:** React 19, TypeScript, Vite, Material Design 3 (CSS design tokens Light/Dark), PWA (`manifest.webmanifest` + `sw.js`), pronto para build estático na **HostGator Plano P**.
+- **Back-end:** Node.js 22, TypeScript, Express, Zod, API REST em camadas hospedada no **Google Cloud Run** (`us-east1`).
+- **Banco de dados e segurança:** Google Cloud Firestore Enterprise (Starter Tier) com regras `firestore.rules` *fail-closed* (`allow read, write: if false` em todas as 5 coleções — acesso exclusivo pela API no servidor), PII Guardrail, remoção de metadados EXIF e hashing criptográfico **SHA-256** (`node:crypto`).
+- **Declaração de uso de IA e bibliotecas:** foram utilizadas bibliotecas open-source do ecossistema JavaScript/TypeScript e apoio de IA generativa (assistente de desenvolvimento, validação de UX/acessibilidade e apoio na criação de diagramas/documentação), com toda a arquitetura, regras de negócio, testes e fontes bibliográficas revisados pelo participante.
 
 ## Como executar e testar
 
 ### Pré-requisitos
-- Node.js 22+ e `npm` (ou `bun`)
+- Node.js 22+ e `npm`
 
 ### 1. Back-end (API Node.js + TypeScript)
 ```bash
@@ -79,7 +93,9 @@ cd backend
 npm test
 ```
 
-### 3. Front-end (React + TypeScript + Vite)
+Valida 7 suítes completas cobrindo PII Guardrail (incluindo placas minúsculas, `Rua X, 245` e anti-linchamento), remoção de EXIF + integridade SHA-256, motor De/Para, confiabilidade, lembrete real de protocolo sequencial, anti-spam `429`, anti-sabotagem 2/2, CSV e paginação `limit`/`offset` sem N+1.
+
+### 3. Front-end (React + TypeScript + Vite + PWA)
 ```bash
 cd frontend
 cp .env.example .env
@@ -87,7 +103,7 @@ npm install
 npm run dev
 ```
 
-Para gerar o pacote estático pronto para subir na `public_html/` da **HostGator (Plano P)** (já incluindo `.htaccess` para roteamento SPA):
+Para gerar o pacote estático pronto para subir na `public_html/` da **HostGator (Plano P)** (já incluindo `.htaccess`, `manifest.webmanifest`, `sw.js` e `icon.svg`):
 ```bash
 cd frontend
 npm run build
@@ -98,11 +114,11 @@ npm run build
 
 Para conferir o percurso principal da entrega em poucos minutos na aplicação publicada:
 
-1. **Verifique a separação de dados e o aviso institucional:** na tela inicial, observe o banner informando que se trata de um projeto demonstrativo sem coleta de dados pessoais (e que não substitui o 190) e note a distinção visual entre os **indicadores públicos reais (FBSP 2026 / IBGE / MJSP)** e os **sinais comunitários pré-carregados (`DADO SINTÉTICO (DEMO)`)**.
-2. **Teste o fluxo completo de escuta + De/Para:** crie um novo sinal territorial selecionando município, zona/bairro, categoria situacional (ex.: *Iluminação pública deficiente*), turno, descrição impessoal e uma imagem ilustrativa opcional. Observe o back-end classificar automaticamente o órgão responsável (**Município — Prefeitura/Iluminação**), remover metadados EXIF e gerar o **hash SHA-256** da evidência.
-3. **Teste o caso de borda de privacidade (*PII Guardrail*):** tente enviar uma descrição contendo um CPF ou telefone fictício (ex.: `123.456.789-00`). Verifique que o back-end bloqueia a requisição com erro explícito (`HTTP 422`) e impede o armazenamento.
-4. **Teste a corroboração e a régua "Quem e Quando Cobrar":** abra um ponto com prazo vencido no mural, clique em **"Também passo por isso"** para elevar o nível de confiabilidade, inspecione a linha do tempo auditável com o degrau de escalonamento (Ouvidoria / CONSEG / Câmara / Ministério Público / LAI) e clique em **"Gerar Dossiê de Cobrança"**.
-5. **Teste de consulta vazia e filtros:** aplique um filtro sem correspondência para conferir o estado vazio explicativo (diferenciando ausência de registros de falha na API).
+1. **Verifique a interface M3, separação de dados e modo noturno:** na timeline inicial, alterne entre **Claro** e **🌙 Noturno**, observe o selo **`DEMO`** nos exemplos sintéticos, o ranking **Bairros em foco**, o botão **📥 Exportar Dados Abertos (CSV)** e o botão **🚨 Emergência** (190/180/181).
+2. **Teste o fluxo de publicação + De/Para + EXIF/SHA-256:** clique em **+ Publicar**, escolha um portal e qualquer município brasileiro (ou cidade fora do catálogo), preencha uma descrição impessoal e anexe opcionalmente uma foto ilustrativa. Observe a classificação automática do órgão responsável (**Município** vs. **Estado**), remoção de EXIF e geração do **hash SHA-256**.
+3. **Teste o bloqueio Zero-PII e anti-linchamento (`HTTP 422`):** tente publicar texto contendo CPF, telefone, placa (`abc-1234`), endereço com número (`Rua das Flores, 245`) ou acusação nominal contra um vizinho — o servidor bloqueia explicitamente a requisição.
+4. **Teste validação comunitária + Lembrete Real + Dossiê:** em um card da timeline, clique em **`👍 Ainda está`** ou **`✅ Normalizou`**, abra **`💬 Vozes · Cobrar`**, confira o lembrete honesto de protocolo (sem escalonamento automático falso), registre uma confirmação de protocolo com código opcional (ex.: `SP156-2026-001`) e abra o **Dossiê / Texto pronto para copiar**.
+5. **Teste filtros, busca sem acento e estado vazio:** busque `"Brasilandia"` (sem acento) para conferir o casamento normalizado e depois digite um termo inexistente para validar o estado vazio explicativo.
 
 ## Configuração e variáveis de ambiente
 
@@ -112,9 +128,9 @@ Nenhuma credencial real é incluída no repositório. Utilize os arquivos `.env.
   - `PORT` — porta HTTP do servidor (padrão `8080`, exigido pelo Cloud Run).
   - `CORS_ORIGIN` — URLs permitidas no CORS (separadas por vírgula; em produção, o domínio da HostGator).
   - `DATA_STORE_MODE` — modo de persistência (`memory` para testes/execução local offline ou `firestore` em produção no Cloud Run).
-  - `GOOGLE_CLOUD_PROJECT` — ID do projeto Google Cloud (quando `DATA_STORE_MODE=firestore`, usando Application Default Credentials do ambiente sem chaves no código).
+  - `GOOGLE_CLOUD_PROJECT` — ID do projeto Google Cloud (usando Application Default Credentials do ambiente, sem chaves no código).
   - `FIRESTORE_DATABASE_ID` — nome do banco Firestore Enterprise (padrão `a-voz-do-povo-db`).
-- **Front-end (`frontend/.env.example`):**
+- **Front-end ([`frontend/.env.example`](frontend/.env.example)):**
   - `VITE_API_BASE_URL` — URL base da API Back-end publicada no Google Cloud Run.
 
 ## Organização do projeto
@@ -122,32 +138,38 @@ Nenhuma credencial real é incluída no repositório. Utilize os arquivos `.env.
 ```text
 README.md
 docs/
-  perguntas-projeto.md     # Quatro respostas obrigatórias, pitch e bibliografia
-  imagens/                 # Diagrama de fluxo e prints da aplicação para o pitch
-backend/                   # API REST Node.js + TypeScript (regras, PII Guardrail, SLA, dossiê)
+  perguntas-projeto.md              # Quatro respostas obrigatórias, pitch e bibliografia
+  imagens/
+    diagrama-a-voz-do-povo.png      # Diagrama de fluxo e proposta de valor
+    tela-timeline-claro.png         # Print real — Material Design 3 (Abrigo Cívico)
+    tela-timeline-noturno.png       # Print real — Material Design 3 (Foco Noturno)
+backend/                            # API REST Node.js + TypeScript (Cloud Run + Firestore)
+  firestore.rules                   # Regras fail-closed (acesso exclusivo via servidor)
   .env.example
-frontend/                  # Interface web React + TypeScript (build estático para HostGator)
+frontend/                           # PWA React + TypeScript + Material Design 3 (HostGator)
+  public/                           # manifest.webmanifest, sw.js, icon.svg, .htaccess
   .env.example
 ```
 
 ## Documentação complementar
 
-Consulte o documento de [entendimento do projeto](docs/perguntas-projeto.md), com as respostas às quatro perguntas obrigatórias (motivação, impacto social, funcionamento e pitch), além da bibliografia completa com as fontes que fundamentam o problema e a solução.
+Consulte o documento de [entendimento do projeto](docs/perguntas-projeto.md), com as respostas às quatro perguntas obrigatórias (motivação, impacto social, funcionamento e pitch), além da bibliografia completa (`B1`–`B11`) que fundamenta o problema e a solução.
 
-## Limitações e próximos passos
+## Limitações e roadmap de escala
 
 ### Limitações atuais do MVP
-- Os sinais comunitários exibidos na demonstração são **dados sintéticos** criados para validar o fluxo completo sem expor dados ou ocorrências reais.
-- O piloto traz a configuração detalhada de canais oficiais para **São Paulo**, embora o schema do back-end já siga o padrão nacional (código IBGE + SINESP).
-- As evidências visuais leves higienizadas ficam armazenadas no Firestore no MVP (dentro do limite gratuito do Starter Tier), sem visão computacional automática para borramento de rostos/placas.
-- Os indicadores oficiais não permitem atribuir relação direta de causa e efeito isolada para ações individuais de zeladoria ou policiamento.
+- Os sinais comunitários pré-carregados e os portais de exemplo são **dados sintéticos** (`DEMO`) criados para demonstrar o fluxo completo sem expor ocorrências ou pessoas reais.
+- O armazenamento de evidências visuais leves higienizadas usa o próprio Firestore dentro do Starter Tier gratuito, sem pipeline de visão computacional para desfoque automático (*auto-blur*) de rostos/placas.
+- O sistema não se integra diretamente aos bancos internos de prefeituras ou polícias (que não são abertos ao público), atuando de forma honesta como **central comunitária + guia/lembrete real de protocolo**.
+- Os indicadores oficiais agregados servem como contexto territorial e não permitem atribuir causalidade isolada a uma ação individual.
 
-### Próximos passos
-- Integração automatizada com o catálogo completo dos 5.570 municípios brasileiros (código IBGE, links de Ouvidorias locais e CONSEGs).
-- Migração do armazenamento de mídias para Object Storage com desfoque automático (*auto-blur*) de rostos e placas antes da publicação.
-- Webhooks e API pública de leitura para integração direta com CONSEGs, prefeituras, Guardas/Polícias Municipais e observatórios cidadãos.
-- Validação em campo com associações de bairro e CONSEGs para calibrar prazos de SLA e formatos de dossiê aceitos em protocolos oficiais.
+### Roadmap de escala (3 fases)
+- **Fase 1 — Operação comunitária (curto prazo):** migração de mídias para Object Storage + CDN (com *auto-blur* automático de rostos e placas), índices compostos no Firestore para filtros nativos em escala de milhares de registros e validação em campo com associações de bairro e CONSEGs.
+- **Fase 2 — Integração oficial com portais parceiros (médio prazo):** ponte via **Meta / Instagram Graph API e Webhooks** para que portais comunitários parceiros autorizados sincronizem automaticamente publicações de utilidade pública na timeline, passando pelo mesmo `PII Guardrail` e motor `De/Para`.
+- **Fase 3 — Ecossistema cívico nacional (longo prazo):** mapa geoespacial por região/bairro (sem expor endereços residenciais), expansão da curadoria de links diretos de Ouvidorias/CONSEGs para todos os 5.570 municípios brasileiros e API aberta de leitura para observatórios de segurança, jornalismo de dados e pesquisa acadêmica.
 
-## Materiais complementares — opcional
+## Materiais complementares
 
 - **Diagrama de fluxo e proposta de valor:** [diagrama-a-voz-do-povo.png](docs/imagens/diagrama-a-voz-do-povo.png)
+- **Interface Material Design 3 — Modo Claro:** [tela-timeline-claro.png](docs/imagens/tela-timeline-claro.png)
+- **Interface Material Design 3 — Modo Noturno:** [tela-timeline-noturno.png](docs/imagens/tela-timeline-noturno.png)
