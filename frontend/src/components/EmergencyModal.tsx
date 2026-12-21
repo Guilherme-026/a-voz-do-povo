@@ -8,12 +8,12 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ onClose }) => {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="emergency-modal-title">
       <div className="modal-card" style={{ maxWidth: '560px' }}>
-        <div className="modal-header" style={{ background: '#fef2f2' }}>
+        <div className="modal-header emergency-header">
           <div>
-            <h2 id="emergency-modal-title" style={{ margin: 0, fontSize: '18px', color: '#991b1b', fontFamily: 'var(--font-display)' }}>
+            <h2 id="emergency-modal-title" style={{ margin: 0, fontSize: '18px', fontFamily: 'var(--font-display)' }}>
               Ajuda Imediata — Canais Oficiais de Emergência
             </h2>
-            <span className="helper-text" style={{ color: '#7f1d1d' }}>
+            <span className="helper-text">
               Se algo está acontecendo agora ou há risco imediato, acione diretamente os órgãos oficiais:
             </span>
           </div>

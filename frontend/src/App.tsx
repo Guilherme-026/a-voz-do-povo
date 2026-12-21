@@ -68,8 +68,30 @@ export const App: React.FC = () => {
   const [normalizedIds, setNormalizedIds] = useState<Record<string, boolean>>(() =>
     loadMapFromStorage(NORMALIZED_STORAGE_KEY)
   );
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return window.localStorage.getItem('avp_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const [showEmergency, setShowEmergency] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (theme === 'dark') {
+      document.documentElement.dataset.theme = 'dark';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    try {
+      window.localStorage.setItem('avp_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const markConfirmed = useCallback((id: string) => {
     setConfirmedIds((prev) => {
@@ -273,11 +295,11 @@ export const App: React.FC = () => {
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                 <path
                   d="M4 6.5C4 5.12 5.12 4 6.5 4H17.5C18.88 4 20 5.12 20 6.5V14.5C20 15.88 18.88 17 17.5 17H9.5L5.5 20.5V17H6.5C5.12 17 4 15.88 4 14.5V6.5Z"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.8"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
                   strokeLinejoin="round"
                 />
-                <path d="M8.5 9V12M12 7.5V13.5M15.5 9V12" stroke="#6EE7B7" strokeWidth="2" strokeLinecap="round" />
+                <path d="M8.5 9V12M12 7.5V13.5M15.5 9V12" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
               </svg>
             </div>
             <div>
@@ -310,6 +332,16 @@ export const App: React.FC = () => {
               onClick={() => handleGoTab('official')}
             >
               Dados Oficiais
+            </button>
+            <button
+              id="btn-theme-toggle"
+              type="button"
+              className="nav-btn nav-theme-btn"
+              onClick={toggleTheme}
+              aria-pressed={theme === 'dark'}
+              title={theme === 'dark' ? 'Mudar para tema claro (Abrigo Cívico)' : 'Mudar para modo noturno (Foco Noturno)'}
+            >
+              {theme === 'dark' ? '☀️ Claro' : '🌙 Noturno'}
             </button>
             <button
               id="nav-emergency"

@@ -970,7 +970,13 @@ export const SignalDetailView: React.FC<SignalDetailViewProps> = ({
                     {verifying ? 'Verificando...' : 'Verificar integridade agora'}
                   </button>
                   {verifyResult?.integrity && (
-                    <p className="helper-text" style={{ marginTop: '6px', color: verifyResult.integrity.valid ? '#065f46' : '#991b1b' }}>
+                    <p
+                      className="helper-text"
+                      style={{
+                        marginTop: '6px',
+                        color: verifyResult.integrity.valid ? 'var(--md-success)' : 'var(--md-error)'
+                      }}
+                    >
                       {verifyResult.integrity.valid
                         ? '✓ Integridade confirmada (sem alterações desde o envio).'
                         : '⚠ Divergência detectada no arquivo.'}

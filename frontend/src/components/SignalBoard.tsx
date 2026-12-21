@@ -135,7 +135,10 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
             className={`portal-chip ${filters.portalId === '' ? 'active' : ''}`}
             onClick={() => onChangeFilter({ portalId: '' })}
           >
-            <span className="portal-chip-avatar" style={{ background: '#0b2545' }}>
+            <span
+              className="portal-chip-avatar"
+              style={{ background: 'var(--md-primary)', color: 'var(--md-on-primary)' }}
+            >
               ★
             </span>
             <span className="portal-chip-meta">
@@ -562,10 +565,8 @@ export const SignalBoard: React.FC<SignalBoardProps> = ({
           </div>
 
           <div className="panel rail-card rail-emergency">
-            <h3 className="rail-title" style={{ color: '#991b1b' }}>
-              Acontecendo agora?
-            </h3>
-            <p className="helper-text" style={{ color: '#7f1d1d', margin: '0 0 10px' }}>
+            <h3 className="rail-title">Acontecendo agora?</h3>
+            <p className="helper-text" style={{ margin: '0 0 12px' }}>
               Esta timeline é comunitária e não aciona viaturas. Em risco imediato, ligue direto:
             </p>
             <button

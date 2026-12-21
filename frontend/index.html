@@ -6,12 +6,12 @@
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e2a47'/%3E%3Cpath d='M7 9.5C7 8.1 8.1 7 9.5 7h13C23.9 7 25 8.1 25 9.5v9c0 1.4-1.1 2.5-2.5 2.5H13l-4.5 4v-4h1C8.1 21 7 19.9 7 18.5v-9Z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12 12.5v3M16 10.5v7M20 12.5v3' stroke='%236ee7b7' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23006874'/%3E%3Cpath d='M7 9.5C7 8.1 8.1 7 9.5 7h13C23.9 7 25 8.1 25 9.5v9c0 1.4-1.1 2.5-2.5 2.5H13l-4.5 4v-4h1C8.1 21 7 19.9 7 18.5v-9Z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12 12.5v3M16 10.5v7M20 12.5v3' stroke='%239eeffd' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
     />
-    <title>A Voz do Povo — Transparência, Prevenção e Cobrança Cívica em Segurança Pública</title>
+    <title>A Voz do Povo — Central de Portais de Bairro, Alertas e Cobrança Real</title>
     <meta
       name="description"
-      content="Plataforma cívica de escuta territorial anônima, tradução de competências entre Município e Estado (De/Para) e cobrança transparente com dossiês técnicos em Segurança Pública."
+      content="Central comunitária de portais de bairro, alertas anônimos sem dados pessoais e lembrete real de cobrança em Segurança Pública."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,6 +19,16 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('avp_theme');
+          if (saved === 'dark') {
+            document.documentElement.dataset.theme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
